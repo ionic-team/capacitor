@@ -208,11 +208,8 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
                 dataString = call.getString("data");
             }
             this.writeRequestBody(dataString != null ? dataString : "");
-        } else if (bodyType != null && bodyType.equals("file")) {
-            try (DataOutputStream os = new DataOutputStream(connection.getOutputStream())) {
-                os.write(Base64.getDecoder().decode(body.toString()));
-                os.flush();
-            }
+        } else if (bodyType != null && (bodyType.equals("file") || bodyType.equals("binary"))) {
+            this.writeRequestBody(Base64.getDecoder().decode(body.toString()));
         } else if (contentType.contains("application/x-www-form-urlencoded")) {
             try {
                 JSObject obj = body.toJSObject();
@@ -243,8 +240,12 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
      * @param body The string value to write to the connection stream.
      */
     private void writeRequestBody(String body) throws IOException {
+        this.writeRequestBody(body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void writeRequestBody(byte[] body) throws IOException {
         try (DataOutputStream os = new DataOutputStream(connection.getOutputStream())) {
-            os.write(body.getBytes(StandardCharsets.UTF_8));
+            os.write(body);
             os.flush();
         }
     }
