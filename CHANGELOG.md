@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [9.0.0](https://github.com/ionic-team/capacitor/compare/9.0.0-rc.1...9.0.0) (2026-11-30)
+
+### Bug Fixes
+
+- **ios:** make CAPPlugin listener methods overridable ([#8742](https://github.com/ionic-team/capacitor/issues/8742)) ([f98d8b5](https://github.com/ionic-team/capacitor/commit/f98d8b56a20a162df2b294edf4df759bed64017f))
+- **SystemBars:** handle non-numeric WebView versionName ([#8755](https://github.com/ionic-team/capacitor/issues/8755)) ([c300566](https://github.com/ionic-team/capacitor/commit/c300566576b83e28d6742e491d4efd7193476d87))
+
 # [9.0.0-rc.1](https://github.com/ionic-team/capacitor/compare/8.6.2...9.0.0-rc.1) (2026-11-25)
 
 ### Bug Fixes
