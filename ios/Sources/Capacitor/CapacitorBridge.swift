@@ -333,7 +333,7 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
             return
         }
 
-        guard !config.getPluginConfig(pluginInstance.jsName).getBoolean("disabled", false) else {
+        guard !isDisabled(pluginInstance.jsName) else {
             CAPLog.print("⚡️  Not registering disabled plugin \(pluginInstance.jsName)")
             return
         }
@@ -355,12 +355,17 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         }
     }
 
+    // Only built-in plugins with their own config section can be disabled; leave npm plugins out with includePlugins.
+    private func isDisabled(_ jsName: String) -> Bool {
+        ["CapacitorCookies", "CapacitorHttp", "SystemBars"].contains(jsName) && config.getPluginConfig(jsName).getBoolean("disabled", false)
+    }
+
     func loadPlugin(type: CAPPlugin.Type) -> CapacitorPlugin? {
         guard let plugin = type.init() as? CapacitorPlugin else {
             CAPLog.print("⚡️  Unable to load plugin \(type.classForCoder()). No such module found.")
             return nil
         }
-        guard !config.getPluginConfig(plugin.jsName).getBoolean("disabled", false) else {
+        guard !isDisabled(plugin.jsName) else {
             CAPLog.print("⚡️  Not registering disabled plugin \(plugin.jsName)")
             return nil
         }

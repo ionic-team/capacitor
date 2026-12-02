@@ -26,7 +26,9 @@ class DisabledPluginTests: XCTestCase {
         let descriptor = InstanceDescriptor()
         descriptor.pluginConfigurations = [
             "CapacitorCookies": ["disabled": true],
-            "CapacitorHttp": ["enabled": true, "disabled": true]
+            "CapacitorHttp": ["enabled": true, "disabled": true],
+            // Only CapacitorCookies, CapacitorHttp and SystemBars can be disabled, so WebView must still register.
+            "WebView": ["disabled": true]
         ]
         handler = WebViewDelegationHandler()
         bridge = MockBridge(

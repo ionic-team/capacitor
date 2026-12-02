@@ -79,6 +79,7 @@ public class Bridge {
     private static final String LAST_BINARY_VERSION_CODE = "lastBinaryVersionCode";
     private static final String LAST_BINARY_VERSION_NAME = "lastBinaryVersionName";
     private static final String MINIMUM_ANDROID_WEBVIEW_ERROR = "System WebView is not supported";
+    private static final List<String> DISABLEABLE_PLUGINS = Arrays.asList("CapacitorCookies", "CapacitorHttp", "SystemBars");
 
     // The name of the directory we use to look for index.html and the rest of our web assets
     public static final String DEFAULT_WEB_ASSET_DIR = "public";
@@ -644,7 +645,7 @@ public class Bridge {
     public void registerPlugin(Class<? extends Plugin> pluginClass) {
         String pluginId = pluginId(pluginClass);
         if (pluginId == null) return;
-        if (config.getPluginConfiguration(pluginId).getBoolean("disabled", false)) {
+        if (isDisabled(pluginId)) {
             Logger.debug("Not registering disabled plugin: " + pluginId);
             return;
         }
@@ -661,7 +662,7 @@ public class Bridge {
         Class<? extends Plugin> clazz = plugin.getClass();
         String pluginId = pluginId(clazz);
         if (pluginId == null) return;
-        if (config.getPluginConfiguration(pluginId).getBoolean("disabled", false)) {
+        if (isDisabled(pluginId)) {
             Logger.debug("Not registering disabled plugin: " + pluginId);
             return;
         }
@@ -670,6 +671,11 @@ public class Bridge {
         } catch (InvalidPluginException ex) {
             logInvalidPluginException(clazz);
         }
+    }
+
+    // Only built-in plugins with their own config section can be disabled; leave npm plugins out with includePlugins.
+    private boolean isDisabled(String pluginId) {
+        return DISABLEABLE_PLUGINS.contains(pluginId) && config.getPluginConfiguration(pluginId).getBoolean("disabled", false);
     }
 
     private String pluginId(Class<? extends Plugin> clazz) {

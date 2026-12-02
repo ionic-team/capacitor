@@ -22,6 +22,7 @@ public class DisabledPluginTest {
                 assertNotNull(bridge);
                 assertNull("disabled core plugin must not be registered", bridge.getPlugin("CapacitorCookies"));
                 assertNotNull("plugins that are not disabled must still be registered", bridge.getPlugin("CapacitorHttp"));
+                assertNotNull("only CapacitorCookies, CapacitorHttp and SystemBars can be disabled", bridge.getPlugin("WebView"));
 
                 bridge.registerPluginInstance(new CapacitorCookies());
                 assertNull("disabled plugin instance must not be registered", bridge.getPlugin("CapacitorCookies"));
