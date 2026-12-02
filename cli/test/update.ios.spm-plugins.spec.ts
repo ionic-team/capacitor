@@ -3,6 +3,7 @@ import { join } from 'path';
 
 import { loadConfig } from '../src/config';
 import type { Config } from '../src/definitions';
+import { getMajoriOSVersion, getiOSDeploymentTarget } from '../src/ios/common';
 import { updateIOS } from '../src/ios/update';
 import { logger } from '../src/log';
 import type { Plugin } from '../src/plugin';
@@ -185,6 +186,54 @@ let package = Package(
     await updateIOS(await loadAppConfig(tmpDir.path), false);
 
     expect(await readFile(manifests.app, 'utf-8')).toContain('platforms: [.iOS(.v17)]');
+  });
+
+  it.each(['16.4', '15.6'])(
+    'preserves minor IPHONEOS_DEPLOYMENT_TARGET %s as a string platform in CapApp-SPM Package.swift',
+    async (deploymentTarget) => {
+      const manifests = await makeSpmApp(tmpDir.path, deploymentTarget, { app: '.iOS(.v15)' });
+      const config = await loadAppConfig(tmpDir.path);
+
+      await updateIOS(config, false);
+
+      const appPackageSwift = await readFile(join(tmpDir.path, 'ios', 'App', 'CapApp-SPM', 'Package.swift'), 'utf-8');
+      expect(appPackageSwift).toContain(`platforms: [.iOS("${deploymentTarget}")]`);
+      expect(await readFile(manifests.app, 'utf-8')).toContain('platforms: [.iOS(.v16)]');
+    },
+  );
+
+  it('keeps symbolic .vXX form when IPHONEOS_DEPLOYMENT_TARGET has no non-zero minor version', async () => {
+    await makeSpmApp(tmpDir.path, '16.0', {});
+
+    await updateIOS(await loadAppConfig(tmpDir.path), false);
+
+    const appPackageSwift = await readFile(join(tmpDir.path, 'ios', 'App', 'CapApp-SPM', 'Package.swift'), 'utf-8');
+    expect(appPackageSwift).toContain('platforms: [.iOS(.v16)]');
+  });
+
+  it('reads minor, patch, and quoted deployment targets while keeping getMajoriOSVersion major-only', async () => {
+    await makeSpmApp(tmpDir.path, '16.4', {});
+    const config = await loadAppConfig(tmpDir.path);
+    const pbxPath = join(config.ios.nativeXcodeProjDirAbs, 'project.pbxproj');
+
+    expect(getiOSDeploymentTarget(config)).toBe('16.4');
+    expect(getMajoriOSVersion(config)).toBe('16');
+
+    await writeFile(pbxPath, 'buildSettings = {\n\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = "16.4";\n\t\t\t};\n');
+    expect(getiOSDeploymentTarget(config)).toBe('16.4');
+    expect(getMajoriOSVersion(config)).toBe('16');
+
+    await writeFile(pbxPath, 'buildSettings = {\n\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 16.4.1;\n\t\t\t};\n');
+    expect(getiOSDeploymentTarget(config)).toBe('16.4.1');
+    expect(getMajoriOSVersion(config)).toBe('16');
+
+    await writeFile(pbxPath, 'buildSettings = {\n\t\t\t\tIPHONEOS_DEPLOYMENT_TARGET = 16.0;\n\t\t\t};\n');
+    expect(getiOSDeploymentTarget(config)).toBe('16.0');
+    expect(getMajoriOSVersion(config)).toBe('16');
+
+    await writeFile(pbxPath, 'buildSettings = {\n\t\t\t\tPRODUCT_NAME = App;\n\t\t\t};\n');
+    expect(getiOSDeploymentTarget(config)).toBe(config.ios.minVersion);
+    expect(getMajoriOSVersion(config)).toBe(config.ios.minVersion.split('.')[0]);
   });
 });
 
