@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -42,7 +43,7 @@ public class WebViewLocalServerProxyGuardTest {
     private MockedStatic<Logger> loggerStatic;
     private WebViewLocalServer server;
     private Bridge bridge;
-    private PluginConfig httpConfig;
+    private CapConfig config;
 
     @Before
     public void setUp() {
@@ -51,10 +52,8 @@ public class WebViewLocalServerProxyGuardTest {
         uriStatic.when(() -> Uri.parse("https://localhost")).thenReturn(appOrigin);
         loggerStatic = mockStatic(Logger.class);
 
-        httpConfig = mock(PluginConfig.class);
-        when(httpConfig.getBoolean("enabled", false)).thenReturn(true);
-        CapConfig config = mock(CapConfig.class);
-        when(config.getPluginConfiguration("CapacitorHttp")).thenReturn(httpConfig);
+        config = mock(CapConfig.class);
+        when(config.getPluginConfiguration("CapacitorHttp")).thenReturn(new PluginConfig(new JSONObject(Map.of("enabled", true))));
         bridge = mock(Bridge.class);
         when(bridge.getLocalUrl()).thenReturn("https://localhost");
         when(bridge.getConfig()).thenReturn(config);
@@ -170,7 +169,9 @@ public class WebViewLocalServerProxyGuardTest {
     @Test
     public void httpInterceptorIsOffWhenCapacitorHttpIsDisabled() {
         // disabled wins over enabled: the plugin isn't registered, so its proxy must not be served either
-        when(httpConfig.getBoolean("disabled", false)).thenReturn(true);
+        when(config.getPluginConfiguration("CapacitorHttp")).thenReturn(
+            new PluginConfig(new JSONObject(Map.of("enabled", true, "disabled", true)))
+        );
         assertNull(server.shouldInterceptRequest(subResource("localhost", HTTP_PATH)));
         loggerStatic.verify(() -> Logger.debug(anyString()), never());
     }

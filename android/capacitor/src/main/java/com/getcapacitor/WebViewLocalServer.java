@@ -180,8 +180,7 @@ public class WebViewLocalServer {
 
         if (null != loadingUrl.getPath() && loadingUrl.getPath().startsWith(Bridge.CAPACITOR_HTTP_INTERCEPTOR_START)) {
             PluginConfig httpConfig = bridge.getConfig().getPluginConfiguration("CapacitorHttp");
-            boolean httpEnabled = httpConfig.getBoolean("enabled", false) && !httpConfig.getBoolean("disabled", false);
-            if (!httpEnabled) {
+            if (!httpConfig.isPatchEnabled()) {
                 return null;
             }
             Logger.debug("Handling CapacitorHttp request: " + loadingUrl);
