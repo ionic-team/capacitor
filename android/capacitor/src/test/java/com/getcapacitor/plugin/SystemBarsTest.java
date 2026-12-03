@@ -108,6 +108,29 @@ public class SystemBarsTest {
         assertEquals(0, SystemBars.parseWebViewMajorVersion(null));
     }
 
+    @Test
+    public void cssPixelsRoundUpFractionalStatusBarInset() {
+        // 97px / 2.8125 = 34.49dp; env(safe-area-inset-top) reports 35px
+        assertEquals(35, SystemBars.toCssPixels(97, 2.8125f));
+    }
+
+    @Test
+    public void cssPixelsRoundUpFractionalNavigationBarInset() {
+        // 42px / 2.8125 = 14.93dp; env(safe-area-inset-bottom) reports 15px
+        assertEquals(15, SystemBars.toCssPixels(42, 2.8125f));
+    }
+
+    @Test
+    public void cssPixelsKeepWholeValues() {
+        assertEquals(32, SystemBars.toCssPixels(96, 3f));
+        assertEquals(24, SystemBars.toCssPixels(63, 2.625f));
+    }
+
+    @Test
+    public void cssPixelsAreZeroForNoInset() {
+        assertEquals(0, SystemBars.toCssPixels(0, 2.8125f));
+    }
+
     private int invokeGetBottomInset(int navigationBarBottom, int imeBottom, boolean keyboardVisible) throws Exception {
         Method getBottomInset = SystemBars.class.getDeclaredMethod("getBottomInset", Insets.class, Insets.class, boolean.class);
         getBottomInset.setAccessible(true);
