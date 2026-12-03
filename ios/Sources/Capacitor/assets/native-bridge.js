@@ -314,7 +314,7 @@ var nativeBridge = (function (exports) {
             win.Ionic.WebView = IonicWebView;
         };
         const initLogger = (win, cap) => {
-            var _a, _b, _c, _d;
+            var _a, _b;
             const BRIDGED_CONSOLE_METHODS = ['debug', 'error', 'info', 'log', 'trace', 'warn'];
             const createLogFromNative = (c) => (result) => {
                 if (isFullConsole(c)) {
@@ -381,8 +381,10 @@ var nativeBridge = (function (exports) {
                     }
                 }
                 else if (typeof win.CapacitorCookiesAndroidInterface !== 'undefined') {
-                    doPatchCookies =
-                        ((_c = (_b = win.CapacitorNativeConfig) === null || _b === void 0 ? void 0 : _b.cookiesEnabled) !== null && _c !== void 0 ? _c : win.CapacitorCookiesAndroidInterface.isEnabled()) === true;
+                    const isCookiesEnabled = win.CapacitorCookiesAndroidInterface.isEnabled();
+                    if (isCookiesEnabled === true) {
+                        doPatchCookies = true;
+                    }
                 }
                 if (doPatchCookies) {
                     Object.defineProperty(document, 'cookie', {
@@ -440,7 +442,7 @@ var nativeBridge = (function (exports) {
                 };
                 let doPatchHttp = false;
                 // check if capacitor http is disabled before patching
-                if (((_d = win.CapacitorNativeConfig) === null || _d === void 0 ? void 0 : _d.httpEnabled) != null) {
+                if (((_b = win.CapacitorNativeConfig) === null || _b === void 0 ? void 0 : _b.httpEnabled) != null) {
                     doPatchHttp = win.CapacitorNativeConfig.httpEnabled === true;
                 }
                 else if (platform === 'android' && typeof win.CapacitorHttpAndroidInterface !== 'undefined') {

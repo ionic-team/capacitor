@@ -391,8 +391,10 @@ const initBridge = (w: any): void => {
           doPatchCookies = true;
         }
       } else if (typeof win.CapacitorCookiesAndroidInterface !== 'undefined') {
-        doPatchCookies =
-          (win.CapacitorNativeConfig?.cookiesEnabled ?? win.CapacitorCookiesAndroidInterface.isEnabled()) === true;
+        const isCookiesEnabled = win.CapacitorCookiesAndroidInterface.isEnabled();
+        if (isCookiesEnabled === true) {
+          doPatchCookies = true;
+        }
       }
 
       if (doPatchCookies) {

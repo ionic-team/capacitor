@@ -947,10 +947,8 @@ public class Bridge {
      */
     private JSInjector getJSInjector() {
         try {
-            boolean cookiesEnabled =
-                config.getPluginConfiguration("CapacitorCookies").getBoolean("enabled", false) && !isDisabled("CapacitorCookies");
-            boolean httpEnabled =
-                config.getPluginConfiguration("CapacitorHttp").getBoolean("enabled", false) && !isDisabled("CapacitorHttp");
+            boolean cookiesEnabled = config.getPluginConfiguration("CapacitorCookies").isPatchEnabled();
+            boolean httpEnabled = config.getPluginConfiguration("CapacitorHttp").isPatchEnabled();
             String globalJS = JSExport.getGlobalJS(context, config.isLoggingEnabled(), isDevMode(), cookiesEnabled, httpEnabled);
             String bridgeJS = JSExport.getBridgeJS(context);
             String pluginJS = JSExport.getPluginJS(plugins.values());

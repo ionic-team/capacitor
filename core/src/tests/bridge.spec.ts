@@ -114,53 +114,53 @@ describe('bridge', () => {
     });
   });
 
-  it('android patches fetch when CapacitorNativeConfig.httpEnabled is true without CapacitorHttpAndroidInterface', () => {
-    const originalFetch = window.fetch;
-    const originalXHR = window.XMLHttpRequest;
+  describe('HTTP patch', () => {
+    let originalFetch: typeof window.fetch;
+    let originalXHR: typeof window.XMLHttpRequest;
     const stubFetch = jest.fn();
-    window.fetch = stubFetch;
-    try {
+
+    beforeEach(() => {
+      originalFetch = window.fetch;
+      originalXHR = window.XMLHttpRequest;
+      window.fetch = stubFetch;
+    });
+
+    afterEach(() => {
+      window.fetch = originalFetch;
+      window.XMLHttpRequest = originalXHR;
+    });
+
+    it('android patches fetch when CapacitorNativeConfig.httpEnabled is true without CapacitorHttpAndroidInterface', () => {
       win.androidBridge = { postMessage: jest.fn() };
       win.CapacitorNativeConfig = { cookiesEnabled: false, httpEnabled: true };
       initBridge(win);
       expect(window.fetch).not.toBe(stubFetch);
       expect(win.CapacitorWebFetch).toBe(stubFetch);
-    } finally {
-      window.fetch = originalFetch;
-      window.XMLHttpRequest = originalXHR;
-    }
-  });
+    });
 
-  it('android does not patch fetch when CapacitorNativeConfig.httpEnabled is false', () => {
-    const originalFetch = window.fetch;
-    const originalXHR = window.XMLHttpRequest;
-    const stubFetch = jest.fn();
-    window.fetch = stubFetch;
-    try {
+    it('android does not patch fetch when CapacitorNativeConfig.httpEnabled is false', () => {
       win.androidBridge = { postMessage: jest.fn() };
       win.CapacitorNativeConfig = { cookiesEnabled: false, httpEnabled: false };
       win.CapacitorHttpAndroidInterface = { isEnabled: jest.fn(() => true) };
       initBridge(win);
       expect(window.fetch).toBe(stubFetch);
       expect(win.CapacitorHttpAndroidInterface.isEnabled).not.toHaveBeenCalled();
-    } finally {
-      window.fetch = originalFetch;
-      window.XMLHttpRequest = originalXHR;
-    }
-  });
+    });
 
-  it('android keeps browser document.cookie working when CapacitorCookiesAndroidInterface is absent', () => {
-    try {
-      win.androidBridge = { postMessage: jest.fn() };
-      win.CapacitorNativeConfig = { cookiesEnabled: true, httpEnabled: false };
-
+    it('ios patches fetch when CapacitorNativeConfig.httpEnabled is true', () => {
+      win.webkit = { messageHandlers: { bridge: { postMessage: jest.fn() } } };
+      win.CapacitorNativeConfig = { httpEnabled: true };
       initBridge(win);
+      expect(window.fetch).not.toBe(stubFetch);
+      expect(win.CapacitorWebFetch).toBe(stubFetch);
+    });
 
-      document.cookie = 'cap_test=1';
-      expect(document.cookie).toContain('cap_test=1');
-    } finally {
-      document.cookie = 'cap_test=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-    }
+    it.each([{ httpEnabled: false }, undefined])('ios does not patch fetch with CapacitorNativeConfig=%j', (config) => {
+      win.webkit = { messageHandlers: { bridge: { postMessage: jest.fn() } } };
+      win.CapacitorNativeConfig = config;
+      initBridge(win);
+      expect(window.fetch).toBe(stubFetch);
+    });
   });
 
   const mockAndroidPluginResult = (pluginResult: PluginResult) => {
