@@ -13,7 +13,9 @@ If you would like to enable this feature, modify the configuration below in the 
 | **`disabled`** | <code>boolean</code> | Prevent the plugin from loading on iOS and Android. Takes precedence over `enabled`.                     | <code>false</code> | 9.1.0 |
 
 `enabled` only controls the patching. With `enabled` unset or `false`, `CapacitorHttp.request()` and the other methods below still work.
-Set `disabled` to `true` to stop the plugin from loading at all: its methods then fail as unimplemented, and `fetch` and `XMLHttpRequest` are not patched even if `enabled` is `true`.
+Set `disabled` to `true` to stop the plugin from loading at all: its methods then fail as unimplemented, and `fetch` and `XMLHttpRequest` are not patched even if `enabled` is `true`. The plugin's native code still ships in the app.
+
+On Android, `CapacitorHttp` requests only send and store web view cookies while `CapacitorCookies` is loaded. If `CapacitorCookies` has `disabled: true`, they go out without those cookies. iOS is not affected.
 
 ### Example Configuration
 

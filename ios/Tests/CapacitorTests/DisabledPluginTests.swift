@@ -25,7 +25,7 @@ class DisabledPluginTests: XCTestCase {
         super.setUp()
         let descriptor = InstanceDescriptor()
         descriptor.pluginConfigurations = [
-            "CapacitorCookies": ["disabled": true],
+            "CapacitorCookies": ["enabled": true, "disabled": true],
             "CapacitorHttp": ["enabled": true, "disabled": true],
             // Only CapacitorCookies, CapacitorHttp and SystemBars can be disabled, so WebView must still register.
             "WebView": ["disabled": true]
@@ -74,7 +74,7 @@ class DisabledPluginTests: XCTestCase {
         XCTAssertEqual((task.failure as? URLError)?.code, .unsupportedURL)
     }
 
-    // An enabled but disabled CapacitorHttp must not be patched in, or fetch would call a plugin that isn't there.
+    // An enabled but disabled plugin must not be patched in, or fetch/cookies would call a plugin that isn't there.
     func testDisabledWinsOverEnabledForPatching() {
         let source = handler.contentController.userScripts.map(\.source).joined()
 

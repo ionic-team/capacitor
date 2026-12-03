@@ -194,17 +194,12 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
      */
     func exportCoreJS(localUrl: String) {
         do {
-            // A disabled plugin is not registered, so patching fetch/cookies to call it would leave those calls hanging.
-            let cookiesConfig = config.getPluginConfig("CapacitorCookies")
-            let cookiesEnabled = cookiesConfig.getBoolean("enabled", false) && !cookiesConfig.getBoolean("disabled", false)
-            let httpConfig = config.getPluginConfig("CapacitorHttp")
-            let httpEnabled = httpConfig.getBoolean("enabled", false) && !httpConfig.getBoolean("disabled", false)
             try JSExport.exportCapacitorGlobalJS(userContentController: webViewDelegationHandler.contentController,
                                                  isDebug: isDevEnvironment,
                                                  loggingEnabled: config.loggingEnabled,
                                                  localUrl: localUrl,
-                                                 cookiesEnabled: cookiesEnabled,
-                                                 httpEnabled: httpEnabled)
+                                                 cookiesEnabled: config.getPluginConfig("CapacitorCookies").isPatchEnabled(),
+                                                 httpEnabled: config.getPluginConfig("CapacitorHttp").isPatchEnabled())
             try JSExport.exportBridgeJS(userContentController: webViewDelegationHandler.contentController)
         } catch {
             type(of: self).fatalError(error, error)
