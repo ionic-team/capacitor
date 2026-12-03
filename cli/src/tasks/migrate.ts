@@ -834,21 +834,16 @@ async function updateAndroidManifest(filename: string) {
   }
 }
 
-async function updateAppDelegate(filename: string) {
+async function updateAppDelegate(filename: string): Promise<void> {
   const txt = readFile(filename);
   if (!txt) {
     return;
   }
 
-  if (txt.includes('@main')) {
-    return; // Probably already updated
+  if (!txt.includes('@UIApplicationMain')) {
+    return; // Already updated, or the entry point moved to the SwiftUI App struct
   }
-  const replaced = txt.replace('@UIApplicationMain', '@main');
-  if (!replaced.includes('@main')) {
-    logger.error(`Unable to replace @UIApplicationMain to @main in ${filename}. Try replacing it manually`);
-  } else {
-    writeFileSync(filename, replaced, 'utf-8');
-  }
+  writeFileSync(filename, txt.replace('@UIApplicationMain', '@main'), 'utf-8');
 }
 
 export const __testables = {
@@ -857,5 +852,6 @@ export const __testables = {
   removeJCenter,
   removeJCenterFromGradleFile,
   updateAppBuildGradle,
+  updateAppDelegate,
   updateGradleProperties,
 };
