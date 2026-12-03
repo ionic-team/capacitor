@@ -735,9 +735,21 @@ export interface PluginsConfig {
     /**
      * Enable CapacitorCookies to override the global `document.cookie` on native.
      *
+     * This only controls the patching. The plugin's own methods work either
+     * way; use `disabled` to stop the plugin from loading.
+     *
      * @default false
      */
     enabled?: boolean;
+
+    /**
+     * Prevent the plugin from loading on iOS and Android, so its methods fail
+     * as unimplemented. Takes precedence over `enabled`.
+     *
+     * @since 8.3.8
+     * @default false
+     */
+    disabled?: boolean;
   };
 
   /**
@@ -749,9 +761,21 @@ export interface PluginsConfig {
     /**
      * Enable CapacitorHttp to override the global `fetch` and `XMLHttpRequest` on native.
      *
+     * This only controls the patching. The plugin's own methods work either
+     * way; use `disabled` to stop the plugin from loading.
+     *
      * @default false
      */
     enabled?: boolean;
+
+    /**
+     * Prevent the plugin from loading on iOS and Android, so its methods fail
+     * as unimplemented. Takes precedence over `enabled`.
+     *
+     * @since 8.3.8
+     * @default false
+     */
+    disabled?: boolean;
   };
 
   /**
@@ -797,5 +821,14 @@ export interface PluginsConfig {
      *
      */
     animation?: 'FADE' | 'NONE';
+
+    /**
+     * Prevent the plugin from loading on iOS and Android, so its methods fail
+     * as unimplemented and the other options above are ignored.
+     *
+     * @since 8.3.8
+     * @default false
+     */
+    disabled?: boolean;
   };
 }
