@@ -290,11 +290,11 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
                         // Don't present prompt
                         return
                     } else if type == "CapacitorCookies.isEnabled" {
-                        completionHandler(String(bridge!.isPatchEnabled("CapacitorCookies")))
+                        completionHandler(String(bridge!.config.getPluginConfig("CapacitorCookies").isPatchEnabled()))
                         // Don't present prompt
                         return
                     } else if type == "CapacitorHttp" {
-                        completionHandler(String(bridge!.isPatchEnabled("CapacitorHttp")))
+                        completionHandler(String(bridge!.config.getPluginConfig("CapacitorHttp").isPatchEnabled()))
                         // Don't present prompt
                         return
                     }

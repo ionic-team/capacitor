@@ -391,11 +391,6 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         ["CapacitorCookies", "CapacitorHttp", "SystemBars"].contains(jsName) && config.getPluginConfig(jsName).getBoolean("disabled", false)
     }
 
-    // A disabled plugin is not registered, so patching fetch/cookies to call it would leave those calls hanging.
-    func isPatchEnabled(_ jsName: String) -> Bool {
-        config.getPluginConfig(jsName).getBoolean("enabled", false) && !isDisabled(jsName)
-    }
-
     func loadPlugin(type: CAPPlugin.Type) -> CapacitorPlugin? {
         guard let plugin = type.init() as? CapacitorPlugin else {
             CAPLog.print("⚡️  Unable to load plugin \(type.classForCoder()). No such module found.")

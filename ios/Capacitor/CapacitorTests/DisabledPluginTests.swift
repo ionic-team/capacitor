@@ -77,7 +77,7 @@ class DisabledPluginTests: XCTestCase {
 
     // An enabled but disabled plugin must not be patched in, or fetch/cookies would call a plugin that isn't there.
     func testDisabledWinsOverEnabledForPatching() {
-        XCTAssertFalse(bridge.isPatchEnabled("CapacitorHttp"))
-        XCTAssertFalse(bridge.isPatchEnabled("CapacitorCookies"))
+        XCTAssertFalse(bridge.config.getPluginConfig("CapacitorHttp").isPatchEnabled())
+        XCTAssertFalse(bridge.config.getPluginConfig("CapacitorCookies").isPatchEnabled())
     }
 }
