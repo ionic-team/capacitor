@@ -61,3 +61,10 @@ import Foundation
         return self.config
     }
 }
+
+extension PluginConfig {
+    // `disabled` wins over `enabled`: a disabled plugin is not registered, so patching it in would leave calls hanging.
+    func isPatchEnabled() -> Bool {
+        getBoolean("enabled", false) && !getBoolean("disabled", false)
+    }
+}
