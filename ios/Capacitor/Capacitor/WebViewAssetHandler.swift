@@ -37,7 +37,7 @@ open class WebViewAssetHandler: NSObject, WKURLSchemeHandler {
         if url.path.starts(with: CapacitorBridge.httpInterceptorStartIdentifier) {
             // Only serve the proxy when CapacitorHttp is on. A scheme task can't tell a document from
             // a subresource, so keeping documents out relies on the check in decidePolicyFor.
-            if configuration?.getPluginConfig("CapacitorHttp").getBoolean("enabled", false) == true {
+            if configuration?.getPluginConfig("CapacitorHttp").isPatchEnabled() == true {
                 handleCapacitorHttpRequest(urlSchemeTask, localUrl, false)
             } else {
                 urlSchemeTask.didFailWithError(URLError(.unsupportedURL))
