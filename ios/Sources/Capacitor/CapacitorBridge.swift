@@ -118,6 +118,7 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
     private var cordovaIsPresent = false
     private var injectMiscFiles: [String] = []
     private var canInjectJS: Bool = true
+    private var displayFeatures: DisplayFeatures?
 
     // Background dispatch queue for plugin calls
     open private(set) var dispatchQueue = DispatchQueue(label: "bridge")
@@ -171,6 +172,12 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         self.webViewDelegationHandler.bridge = self
         self.webViewAssetHandler.setConfiguration(configuration)
 
+        if configuration.displayFeaturesPolyfillEnabled {
+            JSExport.exportDisplayFeaturesJS(userContentController: webViewDelegationHandler.contentController)
+            if let webView {
+                displayFeatures = DisplayFeatures(webView: webView)
+            }
+        }
         exportCoreJS(localUrl: configuration.localURL.absoluteString)
         registerPlugins()
         setupListeners()
