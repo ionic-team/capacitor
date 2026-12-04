@@ -1,0 +1,100 @@
+package com.getcapacitor;
+
+import android.app.Activity;
+import android.graphics.Rect;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import androidx.core.content.ContextCompat;
+import androidx.core.util.Consumer;
+import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter;
+import androidx.window.layout.DisplayFeature;
+import androidx.window.layout.FoldingFeature;
+import androidx.window.layout.WindowInfoTracker;
+import androidx.window.layout.WindowLayoutInfo;
+
+class DisplayFeatures {
+
+    static final String NATIVE_INTERFACE_NAME = "__osDisplayFeaturesNative";
+
+    private final Activity activity;
+    private final WebView webView;
+    private final WindowInfoTrackerCallbackAdapter windowInfoTracker;
+    private final Consumer<WindowLayoutInfo> layoutInfoListener = this::onWindowLayoutInfo;
+    private final View.OnLayoutChangeListener webViewLayoutListener = (v, l, t, r, b, oldL, oldT, oldR, oldB) -> refresh();
+
+    private FoldingFeature foldingFeature;
+    private volatile String state;
+
+    DisplayFeatures(Activity activity, WebView webView) {
+        this.activity = activity;
+        this.webView = webView;
+        this.windowInfoTracker = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity));
+        this.state = compute().toJson();
+        webView.addJavascriptInterface(this, NATIVE_INTERFACE_NAME);
+        webView.addOnLayoutChangeListener(webViewLayoutListener);
+    }
+
+    @JavascriptInterface
+    public String getState() {
+        return state;
+    }
+
+    void start() {
+        windowInfoTracker.addWindowLayoutInfoListener(activity, ContextCompat.getMainExecutor(activity), layoutInfoListener);
+    }
+
+    void stop() {
+        windowInfoTracker.removeWindowLayoutInfoListener(layoutInfoListener);
+    }
+
+    private void onWindowLayoutInfo(WindowLayoutInfo layoutInfo) {
+        foldingFeature = null;
+        for (DisplayFeature feature : layoutInfo.getDisplayFeatures()) {
+            if (feature instanceof FoldingFeature) {
+                foldingFeature = (FoldingFeature) feature;
+                break;
+            }
+        }
+        refresh();
+    }
+
+    private void refresh() {
+        String next = compute().toJson();
+        if (next.equals(state)) {
+            return;
+        }
+        state = next;
+        webView.evaluateJavascript("window.__osDisplayFeatures && window.__osDisplayFeatures.update(" + next + ")", null);
+    }
+
+    private DisplayFeaturesState compute() {
+        int[] location = new int[2];
+        webView.getLocationInWindow(location);
+        float density = activity.getResources().getDisplayMetrics().density;
+        return DisplayFeaturesState.compute(
+            toFold(foldingFeature),
+            location[0],
+            location[1],
+            webView.getWidth(),
+            webView.getHeight(),
+            density
+        );
+    }
+
+    private static DisplayFeaturesState.Fold toFold(FoldingFeature feature) {
+        if (feature == null) {
+            return null;
+        }
+        Rect bounds = feature.getBounds();
+        return new DisplayFeaturesState.Fold(
+            bounds.left,
+            bounds.top,
+            bounds.right,
+            bounds.bottom,
+            feature.getOrientation() == FoldingFeature.Orientation.VERTICAL,
+            feature.isSeparating(),
+            feature.getState() == FoldingFeature.State.HALF_OPENED
+        );
+    }
+}
