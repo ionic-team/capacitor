@@ -41,7 +41,7 @@
     "rimraf": "^4.4.1",
     "semver": "^7.3.7",
     "swiftlint": "^2.0.0",
-    "tar": "^7.5.3"
+    "tar": "^8.0.2"
   },
   "allowScripts": {
     "@parcel/watcher@2.0.4": true,
