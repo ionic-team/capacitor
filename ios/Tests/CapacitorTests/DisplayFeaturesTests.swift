@@ -44,9 +44,9 @@ struct DisplayFeaturesStateTests {
         CGRect(x: 790, y: 0, width: 20, height: 1000),
         CGRect(x: 0, y: 990, width: 800, height: 20)
     ])
-    func divisionAtAnEdgeIsFoldedWithOneSegment(division: CGRect) {
+    func divisionNotCrossingTheWebViewIsContinuous(division: CGRect) {
         let state = DisplayFeaturesState.compute(bounds: bounds, division: division)
-        #expect(state.posture == "folded")
+        #expect(state.posture == "continuous")
         #expect(state.segments == [CGRect(x: 0, y: 0, width: 800, height: 1000)])
     }
 
@@ -58,9 +58,16 @@ struct DisplayFeaturesStateTests {
     }
 
     @Test func documentStartScriptSeedsGetStateBeforeThePolyfill() {
-        let state = DisplayFeaturesState.compute(bounds: bounds, division: nil)
+        let state = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 390, y: 0, width: 20, height: 1000))
         let script = state.documentStartScript(polyfill: "polyfill();")
         #expect(script == "window.__osDisplayFeaturesNative = { getState: function () { return JSON.stringify(\(state.json)); } };"
+            + "\npolyfill();")
+    }
+
+    @Test func documentStartScriptLeavesOutASingleSegment() {
+        let state = DisplayFeaturesState.compute(bounds: bounds, division: nil)
+        let script = state.documentStartScript(polyfill: "polyfill();")
+        #expect(script == #"window.__osDisplayFeaturesNative = { getState: function () { return JSON.stringify({"posture":"continuous"}); } };"#
             + "\npolyfill();")
     }
 }
@@ -80,23 +87,20 @@ struct DisplayFeaturesTests {
         #expect(JSExport.displayFeaturesJS()?.contains("__osDisplayFeatures") == true)
     }
 
-    @Test func installsSeededPolyfillInTheTopFrameAtDocumentStart() throws {
+    @Test func installsSeededPolyfillInEveryFrameAtDocumentStart() throws {
         let features = DisplayFeatures(webView: webView, userContentController: contentController, polyfill: "polyfill();")
         let script = try #require(contentController.userScripts.first)
         #expect(contentController.userScripts.count == 1)
         #expect(script.injectionTime == .atDocumentStart)
-        #expect(script.isForMainFrameOnly)
-        #expect(script.source.contains(#""width":400"#))
+        #expect(!script.isForMainFrameOnly)
+        #expect(script.source.contains(#"{"posture":"continuous"}"#))
         #expect(script.source.hasSuffix("polyfill();"))
         withExtendedLifetime(features) {}
     }
 
-    @Test func resizeSwapsTheScriptInPlace() async throws {
-        let before = WKUserScript(source: "before();", injectionTime: .atDocumentStart, forMainFrameOnly: true)
-        let after = WKUserScript(source: "after();", injectionTime: .atDocumentEnd, forMainFrameOnly: true)
-        contentController.addUserScript(before)
+    @Test func resizeKeepsTheInstalledScripts() async throws {
         let features = DisplayFeatures(webView: webView, userContentController: contentController, polyfill: "polyfill();")
-        contentController.addUserScript(after)
+        let installed = contentController.userScripts.map { $0 }
 
         webView.frame = CGRect(x: 0, y: 0, width: 600, height: 800)
         await withCheckedContinuation { continuation in
@@ -104,12 +108,27 @@ struct DisplayFeaturesTests {
         }
 
         let scripts = contentController.userScripts
+        #expect(scripts.count == installed.count)
+        #expect(zip(scripts, installed).allSatisfy { $0 === $1 })
+        withExtendedLifetime(features) {}
+    }
+
+    @Test func divisionChangeSwapsTheScriptInPlace() throws {
+        let before = WKUserScript(source: "before();", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        let after = WKUserScript(source: "after();", injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        contentController.addUserScript(before)
+        let features = DisplayFeatures(webView: webView, userContentController: contentController, polyfill: "polyfill();")
+        contentController.addUserScript(after)
+
+        features.update(division: CGRect(x: 190, y: 0, width: 20, height: 800))
+
+        let scripts = contentController.userScripts
         #expect(scripts.count == 3)
         #expect(scripts.first === before)
         #expect(scripts.last === after)
         let seeded = try #require(scripts.dropFirst().first)
-        #expect(seeded.source.contains(#""width":600"#))
-        #expect(seeded.isForMainFrameOnly)
-        withExtendedLifetime(features) {}
+        #expect(seeded.source.contains(#""posture":"folded""#))
+        #expect(seeded.source.contains(#""width":190"#))
+        #expect(!seeded.isForMainFrameOnly)
     }
 }

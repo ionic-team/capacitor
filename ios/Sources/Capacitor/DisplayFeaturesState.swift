@@ -25,16 +25,25 @@ internal struct DisplayFeaturesState: Equatable {
                 CGRect(x: 0, y: division.maxY, width: bounds.width, height: bounds.height - division.maxY)
             ])
         }
-        return DisplayFeaturesState(posture: folded, segments: [whole])
+        return DisplayFeaturesState(posture: continuous, segments: [whole])
     }
 
     var json: String {
-        let object: [String: Any] = [
-            "posture": posture,
-            "segments": segments.map { segment in
-                ["left": Double(segment.minX), "top": Double(segment.minY), "width": Double(segment.width), "height": Double(segment.height)]
+        json(segments: segments)
+    }
+
+    private var seedJSON: String {
+        json(segments: segments.count > 1 ? segments : nil)
+    }
+
+    private func json(segments: [CGRect]?) -> String {
+        var object: [String: Any] = ["posture": posture]
+        if let segments {
+            object["segments"] = segments.map { segment in
+                ["left": Double(segment.minX), "top": Double(segment.minY),
+                 "width": Double(segment.width), "height": Double(segment.height)]
             }
-        ]
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
               let json = String(data: data, encoding: .utf8) else {
             return "null"
@@ -47,6 +56,7 @@ internal struct DisplayFeaturesState: Equatable {
     }
 
     func documentStartScript(polyfill: String) -> String {
-        "window.__osDisplayFeaturesNative = { getState: function () { return JSON.stringify(\(json)); } };\n\(polyfill)"
+        "window.__osDisplayFeaturesNative = { getState: function () { return JSON.stringify(\(seedJSON)); } };\n"
+            + polyfill
     }
 }

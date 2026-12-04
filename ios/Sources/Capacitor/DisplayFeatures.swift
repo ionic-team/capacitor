@@ -35,14 +35,18 @@ internal class DisplayFeatures {
             let tracker = ReservedRegionTracker(frame: webView.bounds)
             tracker.onChange = { [weak self] division in
                 DispatchQueue.main.async {
-                    self?.division = division
-                    self?.refresh()
+                    self?.update(division: division)
                 }
             }
             webView.addSubview(tracker)
             self.tracker = tracker
         }
         #endif
+    }
+
+    func update(division: CGRect?) {
+        self.division = division
+        refresh()
     }
 
     private func refresh() {
@@ -59,12 +63,17 @@ internal class DisplayFeatures {
     }
 
     // WKWebView has no synchronous bridge, so getState() is baked into the document-start script, which is
-    // swapped on every change. WKUserContentController cannot remove a single script, so the rest are re-added in order.
+    // swapped when it changes. WKUserContentController cannot remove a single script,
+    // so the rest are re-added in order.
     private func installScript() {
         guard let userContentController else {
             return
         }
-        let next = WKUserScript(source: state.documentStartScript(polyfill: polyfill),
+        let source = state.documentStartScript(polyfill: polyfill)
+        guard source != script?.source else {
+            return
+        }
+        let next = WKUserScript(source: source,
                                 injectionTime: .atDocumentStart,
                                 forMainFrameOnly: false)
         if let script {
