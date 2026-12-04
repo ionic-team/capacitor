@@ -179,6 +179,21 @@ let package = Package(
     expect(content).toContain('platforms: [.iOS(.v16)]');
   });
 
+  it('resolves the Capacitor path from the symlink folder for a plugin with packageOptions.symlink', async () => {
+    const manifests = await makeSpmApp(tmpDir.path, '16.0', { app: '.iOS(.v16)' });
+    await writeJSON(join(tmpDir.path, 'capacitor.config.json'), {
+      appId: 'com.example.app',
+      appName: 'App',
+      webDir: 'www',
+      experimental: { ios: { spm: { packageOptions: { '@capacitor/app': { symlink: true } } } } },
+    });
+
+    await updateIOS(await loadAppConfig(tmpDir.path), false);
+
+    const content = await readFile(manifests.app, 'utf-8');
+    expect(content).toContain('.package(name: "capacitor-ios", path: "../../../../../node_modules/@capacitor/ios")');
+  });
+
   it('leaves a plugin that already declares a target at or above the Capacitor minimum alone', async () => {
     const manifests = await makeSpmApp(tmpDir.path, '18.0', { app: '.iOS(.v17)' });
 
