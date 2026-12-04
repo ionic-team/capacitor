@@ -3,17 +3,8 @@ import Testing
 import WebKit
 @testable import Capacitor
 
-struct DisplayFeaturesTests {
+struct DisplayFeaturesStateTests {
     private let bounds = CGSize(width: 800, height: 1000)
-
-    @Test @MainActor func exportsPolyfillAtDocumentStart() {
-        let contentController = WKUserContentController()
-        Capacitor.JSExport.exportDisplayFeaturesJS(userContentController: contentController)
-        let script = contentController.userScripts.first
-        #expect(contentController.userScripts.count == 1)
-        #expect(script?.injectionTime == .atDocumentStart)
-        #expect(script?.source.contains("__osDisplayFeatures") == true)
-    }
 
     @Test func noDivisionIsOneContinuousSegment() {
         let state = DisplayFeaturesState.compute(bounds: bounds, division: nil)
@@ -27,6 +18,15 @@ struct DisplayFeaturesTests {
         #expect(state.segments == [
             CGRect(x: 0, y: 0, width: 390, height: 1000),
             CGRect(x: 410, y: 0, width: 390, height: 1000)
+        ])
+    }
+
+    @Test func zeroWidthDivisionSplitsSideBySide() {
+        let state = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 400, y: 0, width: 0, height: 1000))
+        #expect(state.posture == "folded")
+        #expect(state.segments == [
+            CGRect(x: 0, y: 0, width: 400, height: 1000),
+            CGRect(x: 400, y: 0, width: 400, height: 1000)
         ])
     }
 
@@ -50,10 +50,66 @@ struct DisplayFeaturesTests {
         #expect(state.segments == [CGRect(x: 0, y: 0, width: 800, height: 1000)])
     }
 
-    @Test func updateScriptSerializesEverySegment() {
+    @Test func jsonListsEverySegment() {
         let state = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 390.5, y: 0, width: 19, height: 1000))
-        #expect(state.updateScript == "window.__osDisplayFeatures && window.__osDisplayFeatures.update("
-            + "{ posture: 'folded', segments: [{ left: 0.0, top: 0.0, width: 390.5, height: 1000.0 }, "
-            + "{ left: 409.5, top: 0.0, width: 390.5, height: 1000.0 }] })")
+        #expect(state.json == #"{"posture":"folded","segments":[{"height":1000,"left":0,"top":0,"width":390.5},"#
+            + #"{"height":1000,"left":409.5,"top":0,"width":390.5}]}"#)
+        #expect(state.updateScript == "window.__osDisplayFeatures && window.__osDisplayFeatures.update(\(state.json))")
+    }
+
+    @Test func documentStartScriptSeedsGetStateBeforeThePolyfill() {
+        let state = DisplayFeaturesState.compute(bounds: bounds, division: nil)
+        let script = state.documentStartScript(polyfill: "polyfill();")
+        #expect(script == "window.__osDisplayFeaturesNative = { getState: function () { return JSON.stringify(\(state.json)); } };"
+            + "\npolyfill();")
+    }
+}
+
+@MainActor
+struct DisplayFeaturesTests {
+    private let contentController = WKUserContentController()
+    private let webView: WKWebView
+
+    init() {
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController = contentController
+        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 800), configuration: configuration)
+    }
+
+    @Test func readsThePolyfillFromTheBundle() {
+        #expect(JSExport.displayFeaturesJS()?.contains("__osDisplayFeatures") == true)
+    }
+
+    @Test func installsSeededPolyfillInTheTopFrameAtDocumentStart() throws {
+        let features = DisplayFeatures(webView: webView, userContentController: contentController, polyfill: "polyfill();")
+        let script = try #require(contentController.userScripts.first)
+        #expect(contentController.userScripts.count == 1)
+        #expect(script.injectionTime == .atDocumentStart)
+        #expect(script.isForMainFrameOnly)
+        #expect(script.source.contains(#""width":400"#))
+        #expect(script.source.hasSuffix("polyfill();"))
+        withExtendedLifetime(features) {}
+    }
+
+    @Test func resizeSwapsTheScriptInPlace() async throws {
+        let before = WKUserScript(source: "before();", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        let after = WKUserScript(source: "after();", injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        contentController.addUserScript(before)
+        let features = DisplayFeatures(webView: webView, userContentController: contentController, polyfill: "polyfill();")
+        contentController.addUserScript(after)
+
+        webView.frame = CGRect(x: 0, y: 0, width: 600, height: 800)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        let scripts = contentController.userScripts
+        #expect(scripts.count == 3)
+        #expect(scripts.first === before)
+        #expect(scripts.last === after)
+        let seeded = try #require(scripts.dropFirst().first)
+        #expect(seeded.source.contains(#""width":600"#))
+        #expect(seeded.isForMainFrameOnly)
+        withExtendedLifetime(features) {}
     }
 }

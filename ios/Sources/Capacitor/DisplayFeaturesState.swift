@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 
 internal struct DisplayFeaturesState: Equatable {
     static let continuous = "continuous"
@@ -28,12 +28,25 @@ internal struct DisplayFeaturesState: Equatable {
         return DisplayFeaturesState(posture: folded, segments: [whole])
     }
 
-    var updateScript: String {
-        let segmentList = segments.map { segment in
-            "{ left: \(Double(segment.minX)), top: \(Double(segment.minY)), "
-                + "width: \(Double(segment.width)), height: \(Double(segment.height)) }"
+    var json: String {
+        let object: [String: Any] = [
+            "posture": posture,
+            "segments": segments.map { segment in
+                ["left": Double(segment.minX), "top": Double(segment.minY), "width": Double(segment.width), "height": Double(segment.height)]
+            }
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else {
+            return "null"
         }
-        let update = "{ posture: '\(posture)', segments: [\(segmentList.joined(separator: ", "))] }"
-        return "window.__osDisplayFeatures && window.__osDisplayFeatures.update(\(update))"
+        return json
+    }
+
+    var updateScript: String {
+        "window.__osDisplayFeatures && window.__osDisplayFeatures.update(\(json))"
+    }
+
+    func documentStartScript(polyfill: String) -> String {
+        "window.__osDisplayFeaturesNative = { getState: function () { return JSON.stringify(\(json)); } };\n\(polyfill)"
     }
 }

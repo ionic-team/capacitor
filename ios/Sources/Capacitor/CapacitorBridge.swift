@@ -172,11 +172,10 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         self.webViewDelegationHandler.bridge = self
         self.webViewAssetHandler.setConfiguration(configuration)
 
-        if configuration.displayFeaturesPolyfillEnabled {
-            JSExport.exportDisplayFeaturesJS(userContentController: webViewDelegationHandler.contentController)
-            if let webView {
-                displayFeatures = DisplayFeatures(webView: webView)
-            }
+        if configuration.displayFeaturesPolyfillEnabled, let webView, let polyfill = JSExport.displayFeaturesJS() {
+            displayFeatures = DisplayFeatures(webView: webView,
+                                              userContentController: webViewDelegationHandler.contentController,
+                                              polyfill: polyfill)
         }
         exportCoreJS(localUrl: configuration.localURL.absoluteString)
         registerPlugins()
