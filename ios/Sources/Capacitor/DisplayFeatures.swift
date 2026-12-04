@@ -64,7 +64,9 @@ internal class DisplayFeatures {
         guard let userContentController else {
             return
         }
-        let next = WKUserScript(source: state.documentStartScript(polyfill: polyfill), injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        let next = WKUserScript(source: state.documentStartScript(polyfill: polyfill),
+                                injectionTime: .atDocumentStart,
+                                forMainFrameOnly: false)
         if let script {
             // userScripts is bridged lazily from a live array that removeAllUserScripts() empties, so copy it first.
             let scripts = userContentController.userScripts.map { $0 }

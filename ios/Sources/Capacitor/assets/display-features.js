@@ -68,15 +68,28 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
             return {};
         }
     };
-    const initDisplayFeatures = (win) => {
+    const sameOriginParent = (win) => {
         var _a;
-        if (win.__osDisplayFeatures || win.top !== win) {
+        const parent = (_a = win.frameElement) === null || _a === void 0 ? void 0 : _a.ownerDocument.defaultView;
+        return (parent === null || parent === void 0 ? void 0 : parent.__osDisplayFeatures) ? parent : null;
+    };
+    const initDisplayFeatures = (win) => {
+        var _a, _b;
+        if (win.__osDisplayFeatures) {
             return;
         }
-        const initial = readNativeState(win);
+        const isTopFrame = win.parent === win;
+        const parent = isTopFrame ? null : sameOriginParent(win);
+        if (!isTopFrame && !parent) {
+            return;
+        }
+        const viewportSegment = () => ({ left: 0, top: 0, width: win.innerWidth, height: win.innerHeight });
+        const initial = parent
+            ? { posture: (_a = parent.navigator.devicePosture) === null || _a === void 0 ? void 0 : _a.type }
+            : readNativeState(win);
         const state = {
             posture: isPosture(initial.posture) ? initial.posture : 'continuous',
-            segments: (_a = parseSegments(initial.segments)) !== null && _a !== void 0 ? _a : [{ left: 0, top: 0, width: win.innerWidth, height: win.innerHeight }],
+            segments: (_b = (parent ? null : parseSegments(initial.segments))) !== null && _b !== void 0 ? _b : [viewportSegment()],
         };
         class DevicePosture extends EventTarget {
             constructor() {
@@ -99,7 +112,7 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
             }
         }
         const devicePosture = new DevicePosture();
-        const getSegments = () => state.segments.map((s) => new DOMRect(s.left, s.top, s.width, s.height));
+        const getSegments = () => (isTopFrame ? state.segments : [viewportSegment()]).map((s) => new DOMRect(s.left, s.top, s.width, s.height));
         try {
             Object.defineProperty(win.navigator, 'devicePosture', {
                 configurable: true,
@@ -177,6 +190,13 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
                 apply(pending);
             }
         });
+        const forwardToFrames = (posture) => {
+            win.document.querySelectorAll('iframe, frame').forEach((element) => {
+                var _a, _b;
+                const frame = (_a = element.contentDocument) === null || _a === void 0 ? void 0 : _a.defaultView;
+                (_b = frame === null || frame === void 0 ? void 0 : frame.__osDisplayFeatures) === null || _b === void 0 ? void 0 : _b.update({ posture });
+            });
+        };
         win.__osDisplayFeatures = {
             update: (update) => {
                 var _a;
@@ -184,10 +204,12 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
                     return;
                 }
                 const base = pending !== null && pending !== void 0 ? pending : state;
-                apply({
+                const next = {
                     posture: isPosture(update.posture) ? update.posture : base.posture,
-                    segments: (_a = parseSegments(update.segments)) !== null && _a !== void 0 ? _a : base.segments,
-                });
+                    segments: (_a = (isTopFrame ? parseSegments(update.segments) : null)) !== null && _a !== void 0 ? _a : base.segments,
+                };
+                apply(next);
+                forwardToFrames(next.posture);
             },
         };
         if (win.document.documentElement) {

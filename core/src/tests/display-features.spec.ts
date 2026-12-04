@@ -180,6 +180,54 @@ describe('display features polyfill', () => {
     expect(existing.segments).toHaveLength(1);
   });
 
+  describe('in a child frame', () => {
+    let iframe: HTMLIFrameElement;
+    let child: DisplayFeaturesWindow;
+
+    beforeEach(() => {
+      iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+      child = iframe.contentWindow as DisplayFeaturesWindow;
+    });
+
+    afterEach(() => iframe.remove());
+
+    it('takes the posture from its parent and reports its own viewport as one segment', () => {
+      win.__osDisplayFeatures?.update({ posture: 'folded', segments: vertical });
+      initDisplayFeatures(child);
+      expect((child.navigator as any).devicePosture.type).toBe('folded');
+      const segments = (child.viewport as any).segments;
+      expect(segments).toHaveLength(1);
+      expect(segments[0]).toMatchObject({ x: 0, y: 0, width: child.innerWidth, height: child.innerHeight });
+      const childStyle = child.document.documentElement.style;
+      expect(childStyle.getPropertyValue('--horizontal-viewport-segments')).toBe('1');
+      expect(childStyle.getPropertyValue('--viewport-segment-width-0-0')).toBe('');
+    });
+
+    it('receives posture changes from its parent but not segment changes', async () => {
+      initDisplayFeatures(child);
+      const change = jest.fn();
+      const resize = jest.fn();
+      (child.navigator as any).devicePosture.addEventListener('change', change);
+      child.addEventListener('resize', resize);
+      win.__osDisplayFeatures?.update({ posture: 'folded', segments: vertical });
+      expect((child.navigator as any).devicePosture.type).toBe('folded');
+      await flush();
+      expect(change).toHaveBeenCalledTimes(1);
+      expect(resize).not.toHaveBeenCalled();
+      expect((child.viewport as any).segments).toHaveLength(1);
+    });
+
+    it('does not install when the parent has no polyfill', () => {
+      const parentFeatures = win.__osDisplayFeatures;
+      delete win.__osDisplayFeatures;
+      initDisplayFeatures(child);
+      win.__osDisplayFeatures = parentFeatures;
+      expect(child.__osDisplayFeatures).toBeUndefined();
+      expect((child.navigator as any).devicePosture).toBeUndefined();
+    });
+  });
+
   it('replaces a built-in navigator.devicePosture', () => {
     const builtIn = { type: 'folded' };
     Object.defineProperty(navigator, 'devicePosture', { configurable: true, value: builtIn });
