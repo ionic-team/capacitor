@@ -94,6 +94,22 @@ export interface CapacitorConfig {
    */
   forceCordovaInclusion?: boolean;
 
+  displayFeatures?: {
+    /**
+     * Whether to inject the Device Posture and Viewport Segments polyfill.
+     *
+     * When enabled, `navigator.devicePosture`, `window.viewport.segments`
+     * and the `--device-posture`, `--horizontal-viewport-segments`,
+     * `--vertical-viewport-segments` and `--viewport-segment-*` CSS
+     * variables are provided from native fold data, replacing any built-in
+     * implementation in the web view.
+     *
+     * @since 9.1.0
+     * @default true
+     */
+    polyfill?: boolean;
+  };
+
   android?: {
     /**
      * Specify a custom path to the native Android project.
