@@ -4,13 +4,13 @@
       "hoist": true
     },
     "version": {
-      "allowBranch": "main",
+      "allowBranch": "8.3.x",
       "conventionalCommits": true,
       "createRelease": "github",
       "message": "Release %s",
       "tagVersionPrefix": ""
     }
   },
-  "version": "8.3.6",
+  "version": "8.3.8",
   "$schema": "node_modules/lerna/schemas/lerna-schema.json"
 }
