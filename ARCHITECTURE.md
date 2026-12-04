@@ -338,9 +338,9 @@ Transport differs per platform but the payload does not:
 | Native → web | `webView.evaluateJavaScript("window.Capacitor.fromNative({…})")` | `JavaScriptReplyProxy.postMessage(json)` → `androidBridge.onmessage` → `returnResult(JSON.parse(e.data))`; legacy fallback is `evaluateJavascript("window.Capacitor.fromNative(…)")` |
 | Sync web → native | `prompt(JSON.stringify({ type: … }))` intercepted in `runJavaScriptTextInputPanelWithPrompt` | dedicated `@JavascriptInterface` objects (`CapacitorCookiesAndroidInterface`, `CapacitorHttpAndroidInterface`) |
 
-The synchronous `prompt()` channel on iOS serves `document.cookie` and the
-"is CapacitorHttp enabled?" check, both of which must answer synchronously; `WKWebView`
-offers no synchronous message handler.
+The synchronous `prompt()` channel on iOS serves `document.cookie`, which must answer
+synchronously; `WKWebView` offers no synchronous message handler. Whether CapacitorHttp and
+CapacitorCookies are enabled is read from the injected `window.CapacitorNativeConfig`.
 
 #### What can cross the bridge
 
@@ -590,11 +590,11 @@ is the optional interception of `fetch`, `XMLHttpRequest` and `document.cookie`.
 | `plugins.CapacitorCookies.enabled` | Redefines the `document.cookie` property descriptor |
 
 The web layer must know the switch state *before* any app script runs, which is why the
-check is synchronous: on iOS via the `prompt()` channel
-(`{ type: 'CapacitorHttp' }`, `{ type: 'CapacitorCookies.isEnabled' }`), on Android via
-the `@JavascriptInterface` methods `CapacitorHttpAndroidInterface.isEnabled()` and
-`CapacitorCookiesAndroidInterface.isEnabled()`. Both interfaces are installed by the
-plugins themselves in `load()` — see `CapacitorHttp.java` and `CapacitorCookies.java`.
+check is synchronous. iOS reads `window.CapacitorNativeConfig` for both patches. Android
+reads `httpEnabled` from `window.CapacitorNativeConfig`, falling back to
+`CapacitorHttpAndroidInterface.isEnabled()` if the flag is absent. Cookies still use
+`CapacitorCookiesAndroidInterface.isEnabled()`. Both Android plugins register their
+interfaces unconditionally in `load()`.
 
 Before patching, the originals are stashed on `window` as `CapacitorWebFetch` and
 `CapacitorWebXMLHttpRequest`, so the patched implementations can delegate.
