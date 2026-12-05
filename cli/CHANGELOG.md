@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [9.1.0](https://github.com/ionic-team/capacitor/compare/9.0.0...9.1.0) (2026-12-04)
+
+### Bug Fixes
+
+- **cli:** resolve Capacitor path from symlink folder for SPM plugins with symlink option ([#8773](https://github.com/ionic-team/capacitor/issues/8773)) ([248e888](https://github.com/ionic-team/capacitor/commit/248e888115f92ff63db3790f2e8f80ea37234b09))
+
+### Features
+
+- add disabled option to CapacitorHttp, CapacitorCookies and SystemBars ([#8615](https://github.com/ionic-team/capacitor/issues/8615)) ([49187a8](https://github.com/ionic-team/capacitor/commit/49187a8248c3ebdf25251f89fa52122252240fec))
+
 # [9.0.0](https://github.com/ionic-team/capacitor/compare/9.0.0-rc.1...9.0.0) (2026-11-30)
 
 **Note:** Version bump only for package @capacitor/cli
