@@ -1,5 +1,5 @@
 import Debug from 'debug';
-import { copy, remove, pathExists, readFile, writeFile, writeJSON } from 'fs-extra';
+import { copy, remove, pathExists, readdir, readFile, writeFile, writeJSON } from 'fs-extra';
 import { dirname, extname, join, relative, resolve } from 'path';
 
 import c from '../colors';
@@ -223,14 +223,18 @@ project(':${getGradlePackageName(p.id)}').projectDir = new File('${relativePlugi
     });
     prefsArray = prefsArray.concat(getAllElements(p, platform, 'preference'));
   });
-  const cdvRepoApplyText = enableCordova
-    ? `
+  const cdvRepoText =
+    enableCordova && (await hasCordovaPluginLibs(config))
+      ? `
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
-
+`
+      : '';
+  const cdvRepoApplyText = enableCordova
+    ? `${cdvRepoText}
 apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
 `
     : '';
@@ -306,6 +310,13 @@ export async function handleCordovaPluginsGradle(config: Config, cordovaPlugins:
     /(SUB-PROJECT DEPENDENCIES START)[\s\S]*(\/\/ SUB-PROJECT DEPENDENCIES END)/,
     '$1\n' + frameworkString.concat('\n') + '    $2',
   );
+  const libsRepositoryString = (await hasCordovaPluginLibs(config))
+    ? `    flatDir{\n        dirs 'src/main/libs', 'libs'\n    }\n`
+    : '';
+  buildGradle = buildGradle.replace(
+    /(CORDOVA PLUGIN LIBS REPOSITORY START)[\s\S]*(\/\/ CORDOVA PLUGIN LIBS REPOSITORY END)/,
+    '$1\n' + libsRepositoryString + '    $2',
+  );
   buildGradle = buildGradle.replace(
     /(PLUGIN GRADLE EXTENSIONS START)[\s\S]*(\/\/ PLUGIN GRADLE EXTENSIONS END)/,
     '$1\n' + applyString.concat('\n') + '$2',
@@ -355,6 +366,20 @@ async function copyPluginsNativeFiles(config: Config, cordovaPlugins: Plugin[]) 
       }
     }
   }
+}
+
+/**
+ * Whether Cordova plugins copied files (`.aar` resource files or lib files) into
+ * `capacitor-cordova-android-plugins/src/main/libs`. Plugins can reference those by
+ * name, which resolves only through a `flatDir` repository, so the generated Gradle
+ * files declare one only in that case: Gradle warns about every `flatDir`.
+ */
+async function hasCordovaPluginLibs(config: Config): Promise<boolean> {
+  const libsPath = join(config.android.cordovaPluginsDirAbs, 'src', 'main', 'libs');
+  if (!(await pathExists(libsPath))) {
+    return false;
+  }
+  return (await readdir(libsPath)).length > 0;
 }
 
 async function removePluginsNativeFiles(config: Config) {
