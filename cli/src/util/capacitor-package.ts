@@ -1,5 +1,5 @@
-import { existsSync, realpathSync } from 'fs-extra';
-import { dirname, relative, resolve } from 'path';
+import { existsSync, lstatSync, mkdirp, readlinkSync, realpathSync, remove, symlink } from 'fs-extra';
+import { dirname, join, relative, resolve } from 'path';
 
 import type { Config } from '../definitions';
 import { fatal } from '../errors';
@@ -38,6 +38,11 @@ const CORDOVA_PACKAGE_URL = /url:\s*"https:\/\/github\.com\/apache\/cordova-ios(
  * Resolves the Capacitor Swift package generated `Package.swift` files should depend on: the
  * `@capacitor/ios` npm already installed in the app, which ships the package alongside the sources.
  *
+ * The returned path is a symlink named `capacitor-ios` inside `CapApp-SPM/symlinks`, not the install
+ * itself. SwiftPM takes a path dependency's identity from the last path component and ignores
+ * `name:`, so depending on `node_modules/@capacitor/ios` directly gives Capacitor the identity `ios`,
+ * which clashes with any remote package from a repository named `ios`.
+ *
  * Resolving from `node_modules` keeps the native runtime and the `@capacitor/core` bridge it is
  * versioned against on the same release, with no git tag to line up against the npm version. It
  * also carries no version for the app package and any generated plugin packages to disagree about.
@@ -58,7 +63,32 @@ export async function resolveCapacitorPackagePath(config: Config): Promise<strin
     );
   }
 
-  return absolutePath;
+  return await linkCapacitorPackage(absolutePath, config);
+}
+
+/**
+ * Points `CapApp-SPM/symlinks/capacitor-ios` at the install, and returns the link. The target is
+ * relative so the link, which lives in the committed native project, stays valid on every machine.
+ */
+async function linkCapacitorPackage(installPath: string, config: Config): Promise<string> {
+  const link = join(config.ios.nativeProjectDirAbs, 'CapApp-SPM', 'symlinks', SOURCE_PACKAGE_IDENTITY);
+  const target = relative(dirname(link), installPath);
+
+  if (readLink(link) !== target) {
+    await remove(link);
+    await mkdirp(dirname(link));
+    await symlink(target, link, 'dir');
+  }
+
+  return link;
+}
+
+function readLink(path: string): string | undefined {
+  try {
+    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

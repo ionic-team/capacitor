@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -18,7 +18,7 @@ function occurrences(haystack: string, needle: string): number {
 function makeConfig(rootDir = '/app'): Config {
   return {
     app: { rootDir, extConfig: {} },
-    ios: { name: 'ios' },
+    ios: { name: 'ios', nativeProjectDirAbs: join(rootDir, 'ios', 'App') },
   } as any;
 }
 
@@ -34,12 +34,15 @@ describe('capacitor package resolution', () => {
     writeFileSync(join(installed, 'Package.swift'), '// ios package');
   });
 
-  it('depends on the installed @capacitor/ios by path', async () => {
-    const path = await resolveCapacitorPackagePath(makeConfig(appRoot));
+  it('depends on a capacitor-ios link to the installed @capacitor/ios, so SwiftPM does not identify it as "ios"', async () => {
+    const config = makeConfig(appRoot);
+    const path = await resolveCapacitorPackagePath(config);
 
-    expect(path).toBe(installed);
+    expect(path).toBe(join(appRoot, 'ios', 'App', 'CapApp-SPM', 'symlinks', 'capacitor-ios'));
+    expect(realpathSync(path)).toBe(installed);
+    expect(readlinkSync(path)).toBe(join('..', '..', '..', '..', 'node_modules', '@capacitor', 'ios'));
     expect(renderCapacitorPackage(path, join(appRoot, 'ios', 'App', 'CapApp-SPM'))).toBe(
-      '.package(name: "capacitor-ios", path: "../../../node_modules/@capacitor/ios")',
+      '.package(name: "capacitor-ios", path: "symlinks/capacitor-ios")',
     );
   });
 
@@ -47,20 +50,33 @@ describe('capacitor package resolution', () => {
     const path = await resolveCapacitorPackagePath(makeConfig(appRoot));
 
     expect(renderCapacitorPackage(path, join(appRoot, 'node_modules', '@capacitor', 'haptics'))).toBe(
-      '.package(name: "capacitor-ios", path: "../ios")',
+      '.package(name: "capacitor-ios", path: "../../../ios/App/CapApp-SPM/symlinks/capacitor-ios")',
     );
   });
 
-  it('keeps the node_modules entry when the install is a symlink', async () => {
-    // npm link and file: installs resolve away to wherever the package really lives; the
-    // generated Package.swift is committed, so it must not carry that machine-specific path.
+  it('repairs a link left pointing at a previous install', async () => {
+    const config = makeConfig(appRoot);
+    const link = await resolveCapacitorPackagePath(config);
+    rmSync(link);
+    symlinkSync('/nowhere', link);
+
+    expect(await resolveCapacitorPackagePath(config)).toBe(link);
+    expect(realpathSync(link)).toBe(installed);
+  });
+
+  it('links the node_modules entry when the install is a symlink', async () => {
+    // npm link and file: installs resolve away to wherever the package really lives; the link is
+    // committed with the native project, so it must not carry that machine-specific path.
     const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'cap-checkout-')));
     writeFileSync(join(checkout, 'package.json'), '{ "name": "@capacitor/ios" }');
     writeFileSync(join(checkout, 'Package.swift'), '// ios package');
     rmSync(installed, { recursive: true });
     symlinkSync(checkout, installed);
 
-    expect(await resolveCapacitorPackagePath(makeConfig(appRoot))).toBe(installed);
+    const link = await resolveCapacitorPackagePath(makeConfig(appRoot));
+
+    expect(readlinkSync(link)).toBe(join('..', '..', '..', '..', 'node_modules', '@capacitor', 'ios'));
+    expect(realpathSync(link)).toBe(checkout);
   });
 
   it('reports an @capacitor/ios too old to ship a Package.swift', async () => {
