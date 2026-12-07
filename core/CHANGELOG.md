@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.1.1](https://github.com/ionic-team/capacitor/compare/9.1.0...9.1.1) (2026-12-07)
+
+**Note:** Version bump only for package @capacitor/core
+
 # [9.1.0](https://github.com/ionic-team/capacitor/compare/9.0.0...9.1.0) (2026-12-04)
 
 ### Bug Fixes
