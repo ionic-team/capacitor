@@ -63,24 +63,33 @@ export async function resolveCapacitorPackagePath(config: Config): Promise<strin
     );
   }
 
-  return await linkCapacitorPackage(absolutePath, config);
+  return linkCapacitorPackage(absolutePath, config);
 }
 
 /**
  * Points `CapApp-SPM/symlinks/capacitor-ios` at the install, and returns the link. The target is
  * relative so the link, which lives in the committed native project, stays valid on every machine.
+ *
+ * Generating the Cordova plugin packages resolves the Capacitor package once per plugin, all at the
+ * same time. Calls are queued so that two of them never try to create the same link at once.
  */
-async function linkCapacitorPackage(installPath: string, config: Config): Promise<string> {
+let linkQueue: Promise<unknown> = Promise.resolve();
+
+function linkCapacitorPackage(installPath: string, config: Config): Promise<string> {
   const link = join(config.ios.nativeProjectDirAbs, 'CapApp-SPM', 'symlinks', SOURCE_PACKAGE_IDENTITY);
   const target = relative(dirname(link), installPath);
 
-  if (readLink(link) !== target) {
-    await remove(link);
-    await mkdirp(dirname(link));
-    await symlink(target, link, 'dir');
-  }
+  const linked = linkQueue.then(async () => {
+    if (readLink(link) !== target) {
+      await remove(link);
+      await mkdirp(dirname(link));
+      await symlink(target, link, 'dir');
+    }
+    return link;
+  });
+  linkQueue = linked.catch(() => undefined);
 
-  return link;
+  return linked;
 }
 
 function readLink(path: string): string | undefined {

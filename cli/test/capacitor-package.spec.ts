@@ -64,6 +64,15 @@ describe('capacitor package resolution', () => {
     expect(realpathSync(link)).toBe(installed);
   });
 
+  it('creates the link once when several plugins resolve the package at the same time', async () => {
+    const config = makeConfig(appRoot);
+
+    const paths = await Promise.all([1, 2, 3, 4, 5].map(() => resolveCapacitorPackagePath(config)));
+
+    expect(new Set(paths).size).toBe(1);
+    expect(realpathSync(paths[0])).toBe(installed);
+  });
+
   it('links the node_modules entry when the install is a symlink', async () => {
     // npm link and file: installs resolve away to wherever the package really lives; the link is
     // committed with the native project, so it must not carry that machine-specific path.
