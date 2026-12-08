@@ -97,9 +97,37 @@ apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
     );
   });
 
+  it('is left out when Cordova plugins copied only .jar files, which fileTree already includes', async () => {
+    await mkdirp(libsDir);
+    await writeFile(join(libsDir, 'plugin-lib.jar'), '');
+
+    await installGradlePlugins(config, [], [cordovaPlugin]);
+    await handleCordovaPluginsGradle(config, [cordovaPlugin]);
+
+    expect(await appBuildGradle()).not.toContain('flatDir');
+    expect(await pluginsBuildGradle()).not.toContain('flatDir');
+    expect(await pluginsBuildGradle()).toContain("implementation fileTree(dir: 'src/main/libs', include: ['*.jar'])");
+  });
+
+  it("is added to the app's Gradle file only when the app's own libs folder has an .aar", async () => {
+    const appLibsDir = join(config.android.appDirAbs, 'libs');
+    await mkdirp(appLibsDir);
+    await writeFile(join(appLibsDir, 'app-lib.aar'), '');
+
+    await installGradlePlugins(config, [], [cordovaPlugin]);
+    await handleCordovaPluginsGradle(config, [cordovaPlugin]);
+
+    expect(await appBuildGradle()).toContain(
+      "flatDir{\n        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'\n    }",
+    );
+    expect(await pluginsBuildGradle()).not.toContain('flatDir');
+  });
+
   it('is never added for a Capacitor-only app', async () => {
     await mkdirp(libsDir);
     await writeFile(join(libsDir, 'plugin-lib.aar'), '');
+    await mkdirp(join(config.android.appDirAbs, 'libs'));
+    await writeFile(join(config.android.appDirAbs, 'libs', 'app-lib.aar'), '');
 
     await installGradlePlugins(config, [], []);
 
