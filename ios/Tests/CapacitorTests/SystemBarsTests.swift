@@ -31,7 +31,15 @@ class SystemBarsTests: XCTestCase {
         XCTAssertEqual(plugin.notifiedEvents, ["statusTap"])
     }
 
-    func testDeallocatedPluginStopsObservingStatusBarTaps() {
+    func testStatusBarTapBeforeLoadDoesNotNotify() {
+        let plugin = makePlugin()
+
+        NotificationCenter.default.post(name: .capacitorStatusBarTapped, object: nil)
+
+        XCTAssertEqual(plugin.notifiedEvents, [])
+    }
+
+    func testStatusTapObserverDoesNotRetainPlugin() {
         weak var weakPlugin: SpySystemBarsPlugin?
         autoreleasepool {
             let plugin = makePlugin()
@@ -40,7 +48,6 @@ class SystemBarsTests: XCTestCase {
         }
 
         XCTAssertNil(weakPlugin)
-        NotificationCenter.default.post(name: .capacitorStatusBarTapped, object: nil)
     }
 
     func testStyleFromStatusBarStyle() {
@@ -51,6 +58,28 @@ class SystemBarsTests: XCTestCase {
 
     func testGetStyleReturnsStyleSetBySetStyle() {
         let plugin = makePlugin()
+
+        for style in ["DARK", "LIGHT", "DEFAULT"] {
+            plugin.setStyle(style: style)
+
+            XCTAssertEqual(getStyle(from: plugin), style)
+        }
+    }
+
+    func testGetStyleReportsUnknownStyleAsDefault() {
+        let plugin = makePlugin()
+
+        plugin.setStyle(style: "DARK")
+        plugin.setStyle(style: "PURPLE")
+
+        XCTAssertEqual(getStyle(from: plugin), "DEFAULT")
+    }
+
+    func testGetStyleWithoutBridgeReturnsDefault() {
+        XCTAssertEqual(getStyle(from: SpySystemBarsPlugin()), "DEFAULT")
+    }
+
+    private func getStyle(from plugin: CAPSystemBarsPlugin) -> String? {
         let resolved = expectation(description: "getStyle resolves")
         var style: String?
         let call: CAPPluginCall = CAPPluginCall(callbackId: "test", methodName: "getStyle", options: [:], success: { result, _ in
@@ -58,10 +87,9 @@ class SystemBarsTests: XCTestCase {
             resolved.fulfill()
         }, error: { _ in })
 
-        plugin.setStyle(style: "DARK")
         plugin.getStyle(call)
 
         wait(for: [resolved], timeout: 1)
-        XCTAssertEqual(style, "DARK")
+        return style
     }
 }

@@ -2,6 +2,7 @@ package com.getcapacitor.plugin;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -102,6 +103,53 @@ public class SystemBarsTest {
 
             verify(fixture.controller).setAppearanceLightStatusBars(false);
             verify(fixture.controller).setAppearanceLightNavigationBars(false);
+        }
+    }
+
+    @Test
+    public void getStyleReturnsDefaultBeforeAnyStyleIsSet() {
+        try (StyleFixture fixture = new StyleFixture()) {
+            assertEquals("DEFAULT", fixture.getStyle("StatusBar"));
+            assertEquals("DEFAULT", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void settingStatusBarStyleLeavesNavigationBarUntouched() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("DARK", "StatusBar");
+
+            verify(fixture.controller, never()).setAppearanceLightNavigationBars(anyBoolean());
+            assertEquals("DEFAULT", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void defaultStyleUsesDarkAppearanceInNightModeButReportsDefault() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
+            fixture.setStyle("DEFAULT", "");
+
+            verify(fixture.controller).setAppearanceLightStatusBars(false);
+            verify(fixture.controller).setAppearanceLightNavigationBars(false);
+            assertEquals("DEFAULT", fixture.getStyle("StatusBar"));
+            assertEquals("DEFAULT", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void configurationChangeKeepsExplicitDarkStyle() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
+            fixture.setStyle("DARK", "");
+
+            fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_NO;
+            fixture.plugin.handleOnConfigurationChanged(fixture.configuration);
+
+            verify(fixture.controller, never()).setAppearanceLightStatusBars(true);
+            verify(fixture.controller, never()).setAppearanceLightNavigationBars(true);
+            assertEquals("DARK", fixture.getStyle("StatusBar"));
+            assertEquals("DARK", fixture.getStyle("NavigationBar"));
         }
     }
 
