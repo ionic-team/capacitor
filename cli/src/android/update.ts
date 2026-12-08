@@ -223,8 +223,9 @@ project(':${getGradlePackageName(p.id)}').projectDir = new File('${relativePlugi
     });
     prefsArray = prefsArray.concat(getAllElements(p, platform, 'preference'));
   });
+  // 'libs' is the app's own libs folder: an app can reference its own .aar by name too
   const cdvRepoText =
-    enableCordova && (await hasCordovaPluginLibs(config))
+    enableCordova && ((await hasCordovaPluginAars(config)) || (await hasAarFiles(join(dependencyPath, 'libs'))))
       ? `
 repositories {
     flatDir{
@@ -310,7 +311,7 @@ export async function handleCordovaPluginsGradle(config: Config, cordovaPlugins:
     /(SUB-PROJECT DEPENDENCIES START)[\s\S]*(\/\/ SUB-PROJECT DEPENDENCIES END)/,
     '$1\n' + frameworkString.concat('\n') + '    $2',
   );
-  const libsRepositoryString = (await hasCordovaPluginLibs(config))
+  const libsRepositoryString = (await hasCordovaPluginAars(config))
     ? `    flatDir{\n        dirs 'src/main/libs', 'libs'\n    }\n`
     : '';
   buildGradle = buildGradle.replace(
@@ -369,17 +370,25 @@ async function copyPluginsNativeFiles(config: Config, cordovaPlugins: Plugin[]) 
 }
 
 /**
- * Whether Cordova plugins copied files (`.aar` resource files or lib files) into
- * `capacitor-cordova-android-plugins/src/main/libs`. Plugins can reference those by
- * name, which resolves only through a `flatDir` repository, so the generated Gradle
- * files declare one only in that case: Gradle warns about every `flatDir`.
+ * Whether the directory holds an `.aar` file. An `.aar` referenced by name
+ * (`implementation(name: 'foo', ext: 'aar')`) resolves only through a `flatDir`
+ * repository, so the generated Gradle files declare one only in that case: Gradle
+ * warns about every `flatDir`. `.jar` files don't need it, since the plugins module
+ * already includes them with `fileTree`.
  */
-async function hasCordovaPluginLibs(config: Config): Promise<boolean> {
-  const libsPath = join(config.android.cordovaPluginsDirAbs, 'src', 'main', 'libs');
-  if (!(await pathExists(libsPath))) {
+async function hasAarFiles(dir: string): Promise<boolean> {
+  if (!(await pathExists(dir))) {
     return false;
   }
-  return (await readdir(libsPath)).length > 0;
+  return (await readdir(dir)).some((file) => extname(file).toLowerCase() === '.aar');
+}
+
+/**
+ * Whether Cordova plugins copied an `.aar` (as a resource file or lib file) into
+ * `capacitor-cordova-android-plugins/src/main/libs`.
+ */
+async function hasCordovaPluginAars(config: Config): Promise<boolean> {
+  return hasAarFiles(join(config.android.cordovaPluginsDirAbs, 'src', 'main', 'libs'));
 }
 
 async function removePluginsNativeFiles(config: Config) {
