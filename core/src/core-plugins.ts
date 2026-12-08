@@ -561,6 +561,7 @@ export interface SystemBarsStyleOptions {
   /**
    * The system bar to which to apply the style.
    *
+   * On iOS, only the status bar has a style, so this option is ignored.
    *
    * @since 8.0.0
    * @default null
@@ -610,8 +611,8 @@ export interface SystemBarsGetStyleOptions {
    *
    * On iOS, only the status bar has a style, so this option is ignored.
    *
-   * @since 9.0.0
-   * @default 'StatusBar'
+   * @since 9.2.0
+   * @default SystemBarType.StatusBar
    */
   bar?: SystemBarType;
 }
@@ -620,7 +621,7 @@ export interface SystemBarsGetStyleResult {
   /**
    * The style last set for the system bar, using `setStyle()` or the `style` configuration value.
    *
-   * @since 9.0.0
+   * @since 9.2.0
    */
   style: SystemBarsStyle;
 }
@@ -639,7 +640,7 @@ export interface SystemBarsPlugin {
    * Returns the style that was requested, so `DEFAULT` is returned as `DEFAULT`
    * rather than the `LIGHT` or `DARK` style it currently resolves to.
    *
-   * @since 9.0.0
+   * @since 9.2.0
    */
   getStyle(options?: SystemBarsGetStyleOptions): Promise<SystemBarsGetStyleResult>;
 
@@ -671,14 +672,14 @@ export interface SystemBarsPlugin {
    *
    * Only available on iOS.
    *
-   * @since 9.0.0
+   * @since 9.2.0
    */
   addListener(eventName: 'statusTap', listenerFunc: () => void): Promise<PluginListenerHandle>;
 
   /**
    * Remove all listeners for this plugin.
    *
-   * @since 9.0.0
+   * @since 9.2.0
    */
   removeAllListeners(): Promise<void>;
 }
