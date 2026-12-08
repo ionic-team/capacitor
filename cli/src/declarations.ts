@@ -104,7 +104,7 @@ export interface CapacitorConfig {
      * variables are provided from native fold data, replacing any built-in
      * implementation in the web view.
      *
-     * @since 9.1.0
+     * @since 9.2.0
      * @default true
      */
     polyfill?: boolean;
