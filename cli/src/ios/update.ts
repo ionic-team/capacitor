@@ -73,6 +73,7 @@ async function updatePluginFiles(config: Config, plugins: Plugin[], deployment: 
     const iosPlatformVersion = await getCapacitorPackageVersion(config, config.ios.name);
     const majorCapVersion = major(iosPlatformVersion);
     const capacitorPackagePath = await resolveCapacitorPackagePath(config);
+    const packageOptions = config.app.extConfig.experimental?.ios?.spm?.packageOptions ?? {};
     await Promise.all(
       validSPMPackages.map(async (plugin) => {
         const packageSwiftPath = join(plugin.rootPath, 'Package.swift');
@@ -85,7 +86,12 @@ async function updatePluginFiles(config: Config, plugins: Plugin[], deployment: 
 
         // The plugin has to resolve to the same package identity as the app, or SPM ends up with
         // two packages that both vend a Capacitor product.
-        let rewritten = rewriteCapacitorDependency(content, capacitorPackagePath, plugin.rootPath);
+        // With `symlink: true` the app package reaches the plugin through a symlink, and SwiftPM
+        // resolves the plugin's relative paths from the symlink's location without following it.
+        const fromDir = packageOptions[plugin.id]?.symlink
+          ? join(config.ios.nativeProjectDirAbs, 'CapApp-SPM', 'symlinks', plugin.name)
+          : plugin.rootPath;
+        let rewritten = rewriteCapacitorDependency(content, capacitorPackagePath, fromDir);
         rewritten = patchPackageSwiftDeploymentTarget(rewritten, config.ios.minVersion).content;
 
         if (rewritten !== content) {

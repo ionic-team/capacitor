@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.1.1](https://github.com/ionic-team/capacitor/compare/9.1.0...9.1.1) (2026-12-07)
+
+**Note:** Version bump only for package @capacitor/android
+
+# [9.1.0](https://github.com/ionic-team/capacitor/compare/9.0.0...9.1.0) (2026-12-04)
+
+### Bug Fixes
+
+- **android:** read CapacitorHttp enabled state from injected native config ([#8745](https://github.com/ionic-team/capacitor/issues/8745)) ([629327a](https://github.com/ionic-team/capacitor/commit/629327a283ece5f1363604a9802444c9ced19ec5))
+- **ci:** apply nexus publish plugin from the android root project ([#8758](https://github.com/ionic-team/capacitor/issues/8758)) ([7310cb0](https://github.com/ionic-team/capacitor/commit/7310cb08a098cb4692488067c15a47d1cc107b8c))
+
+### Features
+
+- add disabled option to CapacitorHttp, CapacitorCookies and SystemBars ([#8615](https://github.com/ionic-team/capacitor/issues/8615)) ([49187a8](https://github.com/ionic-team/capacitor/commit/49187a8248c3ebdf25251f89fa52122252240fec))
+
 # [9.0.0](https://github.com/ionic-team/capacitor/compare/9.0.0-rc.1...9.0.0) (2026-11-30)
 
 ### Bug Fixes
