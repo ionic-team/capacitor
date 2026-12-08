@@ -313,7 +313,9 @@ public class SystemBars extends Plugin {
         });
     }
 
-    private void setStyle(String style, String bar) {
+    private void setStyle(String requestedStyle, String bar) {
+        String upperCaseStyle = requestedStyle.toUpperCase(Locale.US);
+        String style = upperCaseStyle.equals(STYLE_DARK) || upperCaseStyle.equals(STYLE_LIGHT) ? upperCaseStyle : STYLE_DEFAULT;
         String resolvedStyle = style.equals(STYLE_DEFAULT) ? getStyleForTheme() : style;
 
         Window window = getActivity().getWindow();

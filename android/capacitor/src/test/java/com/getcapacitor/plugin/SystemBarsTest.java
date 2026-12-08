@@ -138,6 +138,30 @@ public class SystemBarsTest {
     }
 
     @Test
+    public void unknownStyleIsTreatedAsDefault() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("PURPLE", "");
+
+            verify(fixture.controller).setAppearanceLightStatusBars(true);
+            verify(fixture.controller).setAppearanceLightNavigationBars(true);
+            assertEquals("DEFAULT", fixture.getStyle("StatusBar"));
+            assertEquals("DEFAULT", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
+    public void lowercaseStyleIsAccepted() throws Exception {
+        try (StyleFixture fixture = new StyleFixture()) {
+            fixture.setStyle("dark", "");
+
+            verify(fixture.controller).setAppearanceLightStatusBars(false);
+            verify(fixture.controller).setAppearanceLightNavigationBars(false);
+            assertEquals("DARK", fixture.getStyle("StatusBar"));
+            assertEquals("DARK", fixture.getStyle("NavigationBar"));
+        }
+    }
+
+    @Test
     public void configurationChangeKeepsExplicitDarkStyle() throws Exception {
         try (StyleFixture fixture = new StyleFixture()) {
             fixture.configuration.uiMode = Configuration.UI_MODE_NIGHT_YES;
