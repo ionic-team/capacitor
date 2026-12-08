@@ -112,8 +112,13 @@ public class SystemBars extends Plugin {
     protected void handleOnConfigurationChanged(Configuration newConfig) {
         super.handleOnConfigurationChanged(newConfig);
 
-        setStyle(currentGestureBarStyle, BAR_GESTURE_BAR);
-        setStyle(currentStatusBarStyle, BAR_STATUS_BAR);
+        getActivity()
+            .getWindow()
+            .getDecorView()
+            .post(() -> {
+                setStyle(currentGestureBarStyle, BAR_GESTURE_BAR);
+                setStyle(currentStatusBarStyle, BAR_STATUS_BAR);
+            });
     }
 
     private void initSystemBars() {

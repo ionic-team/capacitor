@@ -207,6 +207,12 @@ public class SystemBarsTest {
             })
                 .when(bridge)
                 .executeOnMainThread(any(Runnable.class));
+            doAnswer((invocation) -> {
+                ((Runnable) invocation.getArgument(0)).run();
+                return true;
+            })
+                .when(decorView)
+                .post(any(Runnable.class));
             windowCompat.when(() -> WindowCompat.getInsetsController(window, decorView)).thenReturn(controller);
 
             plugin.setBridge(bridge);
