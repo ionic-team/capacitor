@@ -50,16 +50,21 @@ export async function migrateToUIScene(config: Config): Promise<void> {
 
   await runTask('Writing SceneDelegate.swift.', async () => {
     const storyboardPath = join(config.ios.nativeTargetDirAbs, 'Base.lproj', 'Main.storyboard');
-    const bridgeClass = existsSync(storyboardPath)
-      ? getStoryboardBridgeSubclass(readFileSync(storyboardPath, 'utf-8'))
-      : null;
+    const storyboard = existsSync(storyboardPath) ? readFileSync(storyboardPath, 'utf-8') : undefined;
+    const bridgeClass = storyboard === undefined ? null : getStoryboardBridgeSubclass(storyboard);
     const sceneDelegate = bridgeClass ? useBridgeSubclass(assets.sceneDelegate, bridgeClass) : assets.sceneDelegate;
     const { written } = writeSceneDelegate(config, sceneDelegate);
-    if (written && bridgeClass) {
-      logger.info(`SceneDelegate.swift uses your ${bridgeClass} from Main.storyboard as the root view controller.`);
-    }
     if (!written) {
       logger.warn('SceneDelegate.swift already exists, skipping.');
+      return;
+    }
+    if (bridgeClass && sceneDelegate !== assets.sceneDelegate) {
+      logger.info(`SceneDelegate.swift uses your ${bridgeClass} from Main.storyboard as the root view controller.`);
+    } else if (bridgeClass || !storyboard?.includes('customClass="CAPBridgeViewController"')) {
+      logger.warn(
+        `Main.storyboard may use a CAPBridgeViewController subclass${bridgeClass ? ` (${bridgeClass})` : ''} that was not carried over. ` +
+          'If so, set it as window?.rootViewController in SceneDelegate.swift.',
+      );
     }
   });
 
