@@ -92,6 +92,12 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
     public static let fileStartIdentifier = "/_capacitor_file_"
     public static let httpInterceptorStartIdentifier = "/_capacitor_http_interceptor_"
     public static let httpInterceptorUrlParam = "u"
+
+    /// Whether `path` addresses one of the bridge's internal proxy routes (local files or the HTTP proxy).
+    /// These are served at the app's own origin, so they must never be loaded as a document.
+    public static func isInternalProxyPath(_ path: String) -> Bool {
+        return path.starts(with: fileStartIdentifier) || path.starts(with: httpInterceptorStartIdentifier)
+    }
     public static let defaultScheme = "capacitor"
 
     public private(set) var webViewAssetHandler: WebViewAssetHandler
@@ -188,14 +194,12 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
      */
     func exportCoreJS(localUrl: String) {
         do {
-            let cookiesEnabled = config.getPluginConfig("CapacitorCookies").getBoolean("enabled", false)
-            let httpEnabled = config.getPluginConfig("CapacitorHttp").getBoolean("enabled", false)
             try JSExport.exportCapacitorGlobalJS(userContentController: webViewDelegationHandler.contentController,
                                                  isDebug: isDevEnvironment,
                                                  loggingEnabled: config.loggingEnabled,
                                                  localUrl: localUrl,
-                                                 cookiesEnabled: cookiesEnabled,
-                                                 httpEnabled: httpEnabled)
+                                                 cookiesEnabled: config.getPluginConfig("CapacitorCookies").isPatchEnabled(),
+                                                 httpEnabled: config.getPluginConfig("CapacitorHttp").isPatchEnabled())
             try JSExport.exportBridgeJS(userContentController: webViewDelegationHandler.contentController)
         } catch {
             type(of: self).fatalError(error, error)
@@ -324,6 +328,10 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
             return
         }
 
+        guard !isDisabled(pluginInstance.jsName) else {
+            CAPLog.print("⚡️  Not registering disabled plugin \(pluginInstance.jsName)")
+            return
+        }
         if plugins[pluginInstance.jsName] != nil {
             CAPLog.print("⚡️  Overriding existing registered plugin \(pluginInstance.classForCoder)")
         }
@@ -342,9 +350,18 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         }
     }
 
+    // Only built-in plugins with their own config section can be disabled; leave npm plugins out with includePlugins.
+    private func isDisabled(_ jsName: String) -> Bool {
+        ["CapacitorCookies", "CapacitorHttp", "SystemBars"].contains(jsName) && config.getPluginConfig(jsName).getBoolean("disabled", false)
+    }
+
     func loadPlugin(type: CAPPlugin.Type) -> CapacitorPlugin? {
         guard let plugin = type.init() as? CapacitorPlugin else {
             CAPLog.print("⚡️  Unable to load plugin \(type.classForCoder()). No such module found.")
+            return nil
+        }
+        guard !isDisabled(plugin.jsName) else {
+            CAPLog.print("⚡️  Not registering disabled plugin \(plugin.jsName)")
             return nil
         }
         plugin.load(on: self)

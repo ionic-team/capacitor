@@ -79,6 +79,7 @@ public class Bridge {
     private static final String LAST_BINARY_VERSION_CODE = "lastBinaryVersionCode";
     private static final String LAST_BINARY_VERSION_NAME = "lastBinaryVersionName";
     private static final String MINIMUM_ANDROID_WEBVIEW_ERROR = "System WebView is not supported";
+    private static final List<String> DISABLEABLE_PLUGINS = Arrays.asList("CapacitorCookies", "CapacitorHttp", "SystemBars");
 
     // The name of the directory we use to look for index.html and the rest of our web assets
     public static final String DEFAULT_WEB_ASSET_DIR = "public";
@@ -302,10 +303,23 @@ public class Bridge {
         }
     }
 
+    /**
+     * Whether the path targets the local file or content proxy routes.
+     */
+    static boolean isLocalFilePath(String path) {
+        return path != null && (path.startsWith(CAPACITOR_FILE_START) || path.startsWith(CAPACITOR_CONTENT_START));
+    }
+
+    /**
+     * Whether the path targets one of the internal proxy routes (file, content, http interceptor).
+     */
+    static boolean isInternalProxyPath(String path) {
+        return isLocalFilePath(path) || (path != null && path.startsWith(CAPACITOR_HTTP_INTERCEPTOR_START));
+    }
+
     public boolean launchIntent(Uri url) {
-        // The proxy returns a remote body at the app origin, so block it before plugins can allow it.
-        String path = url.getPath();
-        if (path != null && path.startsWith(CAPACITOR_HTTP_INTERCEPTOR_START)) {
+        // The proxy routes return data at the app origin, so block navigating to them before plugins can allow it.
+        if (isInternalProxyPath(url.getPath())) {
             return true;
         }
 
@@ -631,7 +645,10 @@ public class Bridge {
     public void registerPlugin(Class<? extends Plugin> pluginClass) {
         String pluginId = pluginId(pluginClass);
         if (pluginId == null) return;
-
+        if (isDisabled(pluginId)) {
+            Logger.debug("Not registering disabled plugin: " + pluginId);
+            return;
+        }
         try {
             this.plugins.put(pluginId, new PluginHandle(this, pluginClass));
         } catch (InvalidPluginException ex) {
@@ -645,12 +662,20 @@ public class Bridge {
         Class<? extends Plugin> clazz = plugin.getClass();
         String pluginId = pluginId(clazz);
         if (pluginId == null) return;
-
+        if (isDisabled(pluginId)) {
+            Logger.debug("Not registering disabled plugin: " + pluginId);
+            return;
+        }
         try {
             this.plugins.put(pluginId, new PluginHandle(this, plugin));
         } catch (InvalidPluginException ex) {
             logInvalidPluginException(clazz);
         }
+    }
+
+    // Only built-in plugins with their own config section can be disabled; leave npm plugins out with includePlugins.
+    private boolean isDisabled(String pluginId) {
+        return DISABLEABLE_PLUGINS.contains(pluginId) && config.getPluginConfiguration(pluginId).getBoolean("disabled", false);
     }
 
     private String pluginId(Class<? extends Plugin> clazz) {
@@ -922,7 +947,9 @@ public class Bridge {
      */
     private JSInjector getJSInjector() {
         try {
-            String globalJS = JSExport.getGlobalJS(context, config.isLoggingEnabled(), isDevMode());
+            boolean cookiesEnabled = config.getPluginConfiguration("CapacitorCookies").isPatchEnabled();
+            boolean httpEnabled = config.getPluginConfiguration("CapacitorHttp").isPatchEnabled();
+            String globalJS = JSExport.getGlobalJS(context, config.isLoggingEnabled(), isDevMode(), cookiesEnabled, httpEnabled);
             String bridgeJS = JSExport.getBridgeJS(context);
             String pluginJS = JSExport.getPluginJS(plugins.values());
             String cordovaJS = JSExport.getCordovaJS(context);
