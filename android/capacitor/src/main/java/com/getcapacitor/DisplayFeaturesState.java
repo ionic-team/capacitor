@@ -89,6 +89,24 @@ final class DisplayFeaturesState {
         return new Segment((left - originLeft) / density, (top - originTop) / density, (right - left) / density, (bottom - top) / density);
     }
 
+    /** The polyfill reads a single segment from the live viewport, so its size is not part of the layout. */
+    boolean hasSameLayout(DisplayFeaturesState other) {
+        if (!posture.equals(other.posture) || segments.size() != other.segments.size()) {
+            return false;
+        }
+        if (segments.size() == 1) {
+            return true;
+        }
+        for (int i = 0; i < segments.size(); i++) {
+            Segment a = segments.get(i);
+            Segment b = other.segments.get(i);
+            if (a.left != b.left || a.top != b.top || a.width != b.width || a.height != b.height) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     String toJson() {
         try {
             JSONArray segmentsJson = new JSONArray();

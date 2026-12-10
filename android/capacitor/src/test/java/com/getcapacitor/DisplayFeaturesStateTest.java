@@ -1,6 +1,8 @@
 package com.getcapacitor;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -16,6 +18,25 @@ public class DisplayFeaturesStateTest {
         assertEquals(top, segment.top, DELTA);
         assertEquals(width, segment.width, DELTA);
         assertEquals(height, segment.height, DELTA);
+    }
+
+    @Test
+    public void singleSegmentSizeIsNotPartOfTheLayout() {
+        DisplayFeaturesState before = DisplayFeaturesState.compute(null, 0, 0, 1080, 2400, 2f);
+        DisplayFeaturesState after = DisplayFeaturesState.compute(null, 0, 0, 1080, 1400, 2f);
+        assertTrue(before.hasSameLayout(after));
+    }
+
+    @Test
+    public void splitAndPostureArePartOfTheLayout() {
+        DisplayFeaturesState.Fold fold = new DisplayFeaturesState.Fold(1000, 0, 1040, 2000, true, true, false);
+        DisplayFeaturesState.Fold halfOpened = new DisplayFeaturesState.Fold(1000, 0, 1040, 2000, true, true, true);
+        DisplayFeaturesState.Fold moved = new DisplayFeaturesState.Fold(900, 0, 940, 2000, true, true, false);
+        DisplayFeaturesState split = DisplayFeaturesState.compute(fold, 0, 0, 2040, 2000, 1f);
+        assertTrue(split.hasSameLayout(DisplayFeaturesState.compute(fold, 0, 0, 2040, 2000, 1f)));
+        assertFalse(split.hasSameLayout(DisplayFeaturesState.compute(null, 0, 0, 2040, 2000, 1f)));
+        assertFalse(split.hasSameLayout(DisplayFeaturesState.compute(moved, 0, 0, 2040, 2000, 1f)));
+        assertFalse(split.hasSameLayout(DisplayFeaturesState.compute(halfOpened, 0, 0, 2040, 2000, 1f)));
     }
 
     @Test

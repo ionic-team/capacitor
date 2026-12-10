@@ -17,16 +17,23 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
         value.top >= 0 &&
         value.width > 0 &&
         value.height > 0;
-    const parseSegments = (value) => {
+    // Undefined when the value is invalid, null when it is a single segment.
+    const parseSplit = (value) => {
         if (!Array.isArray(value) || value.length < 1 || value.length > 2 || !value.every(isSegment)) {
+            return undefined;
+        }
+        if (value.length === 1) {
             return null;
         }
         return value
             .map(({ left, top, width, height }) => ({ left, top, width, height }))
             .sort((a, b) => a.left - b.left || a.top - b.top);
     };
-    const segmentsEqual = (a, b) => a.length === b.length &&
-        a.every((s, i) => s.left === b[i].left && s.top === b[i].top && s.width === b[i].width && s.height === b[i].height);
+    const splitsEqual = (a, b) => a === b ||
+        (a !== null &&
+            b !== null &&
+            a.length === b.length &&
+            a.every((s, i) => s.left === b[i].left && s.top === b[i].top && s.width === b[i].width && s.height === b[i].height));
     const segmentIndices = (segments) => segments.length === 2 && segments[1].left > segments[0].left
         ? [
             [0, 0],
@@ -35,12 +42,12 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
         : segments.map((_, i) => [0, i]);
     const cssVariables = (state) => {
         const vars = new Map();
-        const indices = segmentIndices(state.segments);
+        const indices = state.split ? segmentIndices(state.split) : [[0, 0]];
         vars.set('--device-posture', state.posture);
         vars.set('--horizontal-viewport-segments', String(Math.max(...indices.map(([x]) => x)) + 1));
         vars.set('--vertical-viewport-segments', String(Math.max(...indices.map(([, y]) => y)) + 1));
-        if (state.segments.length > 1) {
-            state.segments.forEach((s, i) => {
+        if (state.split) {
+            state.split.forEach((s, i) => {
                 const suffix = `${indices[i][0]}-${indices[i][1]}`;
                 vars.set(`--viewport-segment-top-${suffix}`, `${s.top}px`);
                 vars.set(`--viewport-segment-left-${suffix}`, `${s.left}px`);
@@ -89,7 +96,7 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
             : readNativeState(win);
         const state = {
             posture: isPosture(initial.posture) ? initial.posture : 'continuous',
-            segments: (_b = (parent ? null : parseSegments(initial.segments))) !== null && _b !== void 0 ? _b : [viewportSegment()],
+            split: (_b = (parent ? null : parseSplit(initial.segments))) !== null && _b !== void 0 ? _b : null,
         };
         class DevicePosture extends EventTarget {
             constructor() {
@@ -112,7 +119,7 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
             }
         }
         const devicePosture = new DevicePosture();
-        const getSegments = () => (isTopFrame ? state.segments : [viewportSegment()]).map((s) => new DOMRect(s.left, s.top, s.width, s.height));
+        const getSegments = () => { var _a; return ((_a = state.split) !== null && _a !== void 0 ? _a : [viewportSegment()]).map((s) => new DOMRect(s.left, s.top, s.width, s.height)); };
         try {
             Object.defineProperty(win.navigator, 'devicePosture', {
                 configurable: true,
@@ -175,14 +182,14 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
             }
             pending = null;
             const postureChanged = next.posture !== state.posture;
-            const segmentsChanged = !segmentsEqual(next.segments, state.segments);
-            if (!postureChanged && !segmentsChanged) {
+            const splitChanged = !splitsEqual(next.split, state.split);
+            if (!postureChanged && !splitChanged) {
                 return;
             }
             state.posture = next.posture;
-            state.segments = next.segments;
+            state.split = next.split;
             applyCssVariables();
-            resizePending = resizePending || segmentsChanged;
+            resizePending = resizePending || splitChanged;
             queueEvents();
         };
         win.document.addEventListener('visibilitychange', () => {
@@ -199,14 +206,14 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
         };
         win.__osDisplayFeatures = {
             update: (update) => {
-                var _a;
                 if (update === null || typeof update !== 'object') {
                     return;
                 }
                 const base = pending !== null && pending !== void 0 ? pending : state;
+                const split = isTopFrame ? parseSplit(update.segments) : undefined;
                 const next = {
                     posture: isPosture(update.posture) ? update.posture : base.posture,
-                    segments: (_a = (isTopFrame ? parseSegments(update.segments) : null)) !== null && _a !== void 0 ? _a : base.segments,
+                    split: split === undefined ? base.split : split,
                 };
                 apply(next);
                 forwardToFrames(next.posture);

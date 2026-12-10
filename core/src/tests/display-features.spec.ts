@@ -154,6 +154,35 @@ describe('display features polyfill', () => {
     win.removeEventListener('resize', resize);
   });
 
+  it('reads a single segment from the live viewport, not from native', () => {
+    install({ posture: 'continuous', segments: [{ left: 0, top: 0, width: 979, height: 689 }] });
+    expect((win.viewport as any).segments[0]).toMatchObject({ width: win.innerWidth, height: win.innerHeight });
+    win.__osDisplayFeatures?.update({ segments: [{ left: 0, top: 0, width: 500, height: 500 }] });
+    expect((win.viewport as any).segments[0]).toMatchObject({ width: win.innerWidth, height: win.innerHeight });
+  });
+
+  it('does not fire resize when native reports a resized single segment', async () => {
+    const resize = jest.fn();
+    win.addEventListener('resize', resize);
+    win.__osDisplayFeatures?.update({ segments: [{ left: 0, top: 0, width: 500, height: 500 }] });
+    win.__osDisplayFeatures?.update({ segments: [{ left: 0, top: 0, width: 500, height: 300 }] });
+    await flush();
+    expect(resize).not.toHaveBeenCalled();
+    win.removeEventListener('resize', resize);
+  });
+
+  it('fires resize when returning to one segment', async () => {
+    win.__osDisplayFeatures?.update({ segments: vertical });
+    await flush();
+    const resize = jest.fn();
+    win.addEventListener('resize', resize);
+    win.__osDisplayFeatures?.update({ segments: [{ left: 0, top: 0, width: 820, height: 800 }] });
+    await flush();
+    expect(resize).toHaveBeenCalledTimes(1);
+    expect((win.viewport as any).segments).toHaveLength(1);
+    win.removeEventListener('resize', resize);
+  });
+
   it('defers updates while hidden and applies them when visible', async () => {
     const change = jest.fn();
     nav.devicePosture.addEventListener('change', change);

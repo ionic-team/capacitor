@@ -6,7 +6,7 @@ internal class DisplayFeatures {
     private let polyfill: String
     private var script: WKUserScript?
     private var observation: NSKeyValueObservation?
-    private var tracker: UIView?
+    private(set) var tracker: UIView?
     private var division: CGRect?
     private var state: DisplayFeaturesState
 
@@ -30,7 +30,7 @@ internal class DisplayFeatures {
     }
 
     private func trackDivision(in webView: WKWebView) {
-        #if canImport(UIKit, _version: 9127.1)
+        #if canImport(UIKit, _version: 9127.0.85)
         if #available(iOS 27.1, *) {
             let tracker = ReservedRegionTracker(frame: webView.bounds)
             tracker.onChange = { [weak self] division in
@@ -54,7 +54,7 @@ internal class DisplayFeatures {
             return
         }
         let next = DisplayFeaturesState.compute(bounds: webView.bounds.size, division: division)
-        guard next != state else {
+        guard !next.hasSameLayout(as: state) else {
             return
         }
         state = next
@@ -90,7 +90,7 @@ internal class DisplayFeatures {
     }
 }
 
-#if canImport(UIKit, _version: 9127.1)
+#if canImport(UIKit, _version: 9127.0.85)
 // UIKit has no change notification for reserved regions;
 // it re-runs updateConstraints() and layoutSubviews() when a region read there changes.
 @available(iOS 27.1, *)

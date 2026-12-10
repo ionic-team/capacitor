@@ -24,13 +24,15 @@ class DisplayFeatures {
     private final View.OnLayoutChangeListener webViewLayoutListener = (v, l, t, r, b, oldL, oldT, oldR, oldB) -> refresh();
 
     private FoldingFeature foldingFeature;
+    private DisplayFeaturesState current;
     private volatile String state;
 
     DisplayFeatures(Activity activity, WebView webView) {
         this.activity = activity;
         this.webView = webView;
         this.windowInfoTracker = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity));
-        this.state = compute().toJson();
+        this.current = compute();
+        this.state = current.toJson();
         webView.addJavascriptInterface(this, NATIVE_INTERFACE_NAME);
         webView.addOnLayoutChangeListener(webViewLayoutListener);
     }
@@ -60,12 +62,13 @@ class DisplayFeatures {
     }
 
     private void refresh() {
-        String next = compute().toJson();
-        if (next.equals(state)) {
+        DisplayFeaturesState next = compute();
+        if (next.hasSameLayout(current)) {
             return;
         }
-        state = next;
-        webView.evaluateJavascript("window.__osDisplayFeatures && window.__osDisplayFeatures.update(" + next + ")", null);
+        current = next;
+        state = next.toJson();
+        webView.evaluateJavascript("window.__osDisplayFeatures && window.__osDisplayFeatures.update(" + state + ")", null);
     }
 
     private DisplayFeaturesState compute() {

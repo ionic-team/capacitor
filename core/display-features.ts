@@ -14,7 +14,8 @@ interface SegmentRect {
 
 interface DisplayFeaturesState {
   posture: DevicePostureType;
-  segments: SegmentRect[];
+  // Null for one segment, which is read from the live viewport: it resizes before native can report it.
+  split: SegmentRect[] | null;
 }
 
 interface DisplayFeaturesUpdate {
@@ -39,8 +40,12 @@ const isSegment = (value: any): value is SegmentRect =>
   value.width > 0 &&
   value.height > 0;
 
-const parseSegments = (value: unknown): SegmentRect[] | null => {
+// Undefined when the value is invalid, null when it is a single segment.
+const parseSplit = (value: unknown): SegmentRect[] | null | undefined => {
   if (!Array.isArray(value) || value.length < 1 || value.length > 2 || !value.every(isSegment)) {
+    return undefined;
+  }
+  if (value.length === 1) {
     return null;
   }
   return value
@@ -48,9 +53,14 @@ const parseSegments = (value: unknown): SegmentRect[] | null => {
     .sort((a, b) => a.left - b.left || a.top - b.top);
 };
 
-const segmentsEqual = (a: SegmentRect[], b: SegmentRect[]): boolean =>
-  a.length === b.length &&
-  a.every((s, i) => s.left === b[i].left && s.top === b[i].top && s.width === b[i].width && s.height === b[i].height);
+const splitsEqual = (a: SegmentRect[] | null, b: SegmentRect[] | null): boolean =>
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.length === b.length &&
+    a.every(
+      (s, i) => s.left === b[i].left && s.top === b[i].top && s.width === b[i].width && s.height === b[i].height,
+    ));
 
 const segmentIndices = (segments: SegmentRect[]): [number, number][] =>
   segments.length === 2 && segments[1].left > segments[0].left
@@ -62,12 +72,12 @@ const segmentIndices = (segments: SegmentRect[]): [number, number][] =>
 
 const cssVariables = (state: DisplayFeaturesState): Map<string, string> => {
   const vars = new Map<string, string>();
-  const indices = segmentIndices(state.segments);
+  const indices: [number, number][] = state.split ? segmentIndices(state.split) : [[0, 0]];
   vars.set('--device-posture', state.posture);
   vars.set('--horizontal-viewport-segments', String(Math.max(...indices.map(([x]) => x)) + 1));
   vars.set('--vertical-viewport-segments', String(Math.max(...indices.map(([, y]) => y)) + 1));
-  if (state.segments.length > 1) {
-    state.segments.forEach((s, i) => {
+  if (state.split) {
+    state.split.forEach((s, i) => {
       const suffix = `${indices[i][0]}-${indices[i][1]}`;
       vars.set(`--viewport-segment-top-${suffix}`, `${s.top}px`);
       vars.set(`--viewport-segment-left-${suffix}`, `${s.left}px`);
@@ -116,7 +126,7 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
     : readNativeState(win);
   const state: DisplayFeaturesState = {
     posture: isPosture(initial.posture) ? initial.posture : 'continuous',
-    segments: (parent ? null : parseSegments(initial.segments)) ?? [viewportSegment()],
+    split: (parent ? null : parseSplit(initial.segments)) ?? null,
   };
 
   class DevicePosture extends EventTarget {
@@ -142,7 +152,7 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
 
   const devicePosture = new DevicePosture();
   const getSegments = (): DOMRect[] =>
-    (isTopFrame ? state.segments : [viewportSegment()]).map((s) => new DOMRect(s.left, s.top, s.width, s.height));
+    (state.split ?? [viewportSegment()]).map((s) => new DOMRect(s.left, s.top, s.width, s.height));
 
   try {
     Object.defineProperty(win.navigator, 'devicePosture', {
@@ -207,14 +217,14 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
     }
     pending = null;
     const postureChanged = next.posture !== state.posture;
-    const segmentsChanged = !segmentsEqual(next.segments, state.segments);
-    if (!postureChanged && !segmentsChanged) {
+    const splitChanged = !splitsEqual(next.split, state.split);
+    if (!postureChanged && !splitChanged) {
       return;
     }
     state.posture = next.posture;
-    state.segments = next.segments;
+    state.split = next.split;
     applyCssVariables();
-    resizePending = resizePending || segmentsChanged;
+    resizePending = resizePending || splitChanged;
     queueEvents();
   };
 
@@ -238,9 +248,10 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
         return;
       }
       const base = pending ?? state;
+      const split = isTopFrame ? parseSplit(update.segments) : undefined;
       const next: DisplayFeaturesState = {
         posture: isPosture(update.posture) ? update.posture : base.posture,
-        segments: (isTopFrame ? parseSegments(update.segments) : null) ?? base.segments,
+        split: split === undefined ? base.split : split,
       };
       apply(next);
       forwardToFrames(next.posture);

@@ -50,6 +50,21 @@ struct DisplayFeaturesStateTests {
         #expect(state.segments == [CGRect(x: 0, y: 0, width: 800, height: 1000)])
     }
 
+    @Test func singleSegmentSizeIsNotPartOfTheLayout() {
+        let before = DisplayFeaturesState.compute(bounds: bounds, division: nil)
+        let after = DisplayFeaturesState.compute(bounds: CGSize(width: 800, height: 600), division: nil)
+        #expect(before.hasSameLayout(as: after))
+    }
+
+    @Test func splitIsPartOfTheLayout() {
+        let split = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 390, y: 0, width: 20, height: 1000))
+        let moved = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 290, y: 0, width: 20, height: 1000))
+        let whole = DisplayFeaturesState.compute(bounds: bounds, division: nil)
+        #expect(split.hasSameLayout(as: split))
+        #expect(!split.hasSameLayout(as: moved))
+        #expect(!split.hasSameLayout(as: whole))
+    }
+
     @Test func jsonListsEverySegment() {
         let state = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 390.5, y: 0, width: 19, height: 1000))
         #expect(state.json == #"{"posture":"folded","segments":[{"height":1000,"left":0,"top":0,"width":390.5},"#
@@ -96,6 +111,17 @@ struct DisplayFeaturesTests {
         #expect(script.source.contains(#"{"posture":"continuous"}"#))
         #expect(script.source.hasSuffix("polyfill();"))
         withExtendedLifetime(features) {}
+    }
+
+    @Test func installsDivisionTrackerWhereReservedRegionsExist() {
+        let features = DisplayFeatures(webView: webView, userContentController: contentController, polyfill: "polyfill();")
+        #if canImport(UIKit, _version: 9127.0.85)
+        if #available(iOS 27.1, *) {
+            #expect(features.tracker?.superview === webView)
+            return
+        }
+        #endif
+        #expect(features.tracker == nil)
     }
 
     @Test func resizeKeepsTheInstalledScripts() async throws {

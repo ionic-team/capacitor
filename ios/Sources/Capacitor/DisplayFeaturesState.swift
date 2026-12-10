@@ -28,6 +28,11 @@ internal struct DisplayFeaturesState: Equatable {
         return DisplayFeaturesState(posture: continuous, segments: [whole])
     }
 
+    // The polyfill reads a single segment from the live viewport, so its size is not part of the layout.
+    func hasSameLayout(as other: DisplayFeaturesState) -> Bool {
+        posture == other.posture && (segments == other.segments || (segments.count < 2 && other.segments.count < 2))
+    }
+
     var json: String {
         json(segments: segments)
     }
