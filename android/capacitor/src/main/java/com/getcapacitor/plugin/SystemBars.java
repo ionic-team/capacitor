@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.graphics.Color;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.Window;
@@ -345,7 +346,19 @@ public class SystemBars extends Plugin {
             windowInsetsControllerCompat.setAppearanceLightNavigationBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
-        getActivity().getWindow().getDecorView().setBackgroundColor(getThemeColor(getContext(), android.R.attr.windowBackground));
+        window.getDecorView().setBackgroundColor(getDecorBackgroundColor(currentStatusBarStyle));
+    }
+
+    private int getDecorBackgroundColor(String style) {
+        if (style.equals(STYLE_DARK)) {
+            return Color.BLACK;
+        }
+
+        if (style.equals(STYLE_LIGHT)) {
+            return Color.WHITE;
+        }
+
+        return getThemeColor(getContext(), android.R.attr.windowBackground);
     }
 
     private void setHidden(boolean hide, String bar) {
