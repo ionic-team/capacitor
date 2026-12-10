@@ -163,6 +163,10 @@ public class JSExport {
         return getFilesContent(context, "native-bridge.js");
     }
 
+    static String getDisplayFeaturesJS(Context context) throws JSExportException {
+        return getFilesContent(context, "display-features.js");
+    }
+
     private static String generateMethodJS(PluginHandle plugin, PluginMethodHandle method) {
         List<String> lines = new ArrayList<>();
 

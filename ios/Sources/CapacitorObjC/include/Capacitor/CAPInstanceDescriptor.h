@@ -108,6 +108,11 @@ NS_SWIFT_NAME(InstanceDescriptor)
  @discussion Defaults to @c true.  Set by @c ios.initialFocus in the configuration file.
  */
 @property (nonatomic, assign) BOOL hasInitialFocus;
+/**
+ @brief Whether to inject the Device Posture and Viewport Segments polyfill.
+ @discussion Defaults to @c true.  Set by @c displayFeatures.polyfill in the configuration file.
+ */
+@property (nonatomic, assign) BOOL displayFeaturesPolyfillEnabled;
 
 /**
  @brief How the web view will inset its content
