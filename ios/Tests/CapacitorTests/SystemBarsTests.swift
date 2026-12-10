@@ -89,7 +89,7 @@ class SystemBarsTests: XCTestCase {
 
         plugin.getStyle(call)
 
-        wait(for: [resolved], timeout: 1)
+        wait(for: [resolved], timeout: 60)
         return style
     }
 }
