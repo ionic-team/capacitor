@@ -69,7 +69,7 @@ Required tools (versions are the ones CI uses on `main`, the Capacitor 9 line; c
 | npm | the one bundled with Node | everything |
 | JDK | 21 | Android (`android/`) |
 | Android SDK | installed through Android Studio; Gradle itself runs through `android/gradlew` | Android |
-| macOS, Xcode 27 and an iOS 27 simulator (iPhone 17) | CI uses Xcode 27.0 | iOS (`ios/`) |
+| macOS, Xcode 27 and an iOS 27 simulator (iPhone 17) | CI tests with Xcode 27.0 and 27.1; `npm run verify -w ios` defaults to iPhone 17 / iOS 27.0 unless `IOS_TEST_DESTINATION` is set | iOS (`ios/`) |
 | SwiftLint | latest (`brew install swiftlint`) | iOS linting, macOS only |
 
 You can only build and test the platforms your machine supports. Without macOS you cannot run the iOS tests locally. Say so in the PR; CI runs them.
@@ -251,7 +251,7 @@ Run the checks for every area you touched **before** opening the PR, and report 
 | You changed | Run | Notes |
 | --- | --- | --- |
 | `core/src/**` | `npm run build -w core` then `npm test -w core` | Jest. `build` also regenerates the plugin docs (`core/*.md`); commit any docs it changes. |
-| `core/native-bridge.ts` | `npm run build:nativebridge`, then `npm test -w core` | Commit the regenerated `native-bridge.js` files under `android/` and `ios/`, otherwise your change does nothing at runtime. |
+| `core/native-bridge.ts`, `core/display-features.ts` | `npm run build:nativebridge`, then `npm test -w core` | Commit the regenerated `native-bridge.js` and `display-features.js` files under `android/` and `ios/`, otherwise your change does nothing at runtime. |
 | `cli/src/**` | `npm run build -w cli` then `npm test -w cli` | Jest, run serially. |
 | `ios/**` | `npm run verify -w ios` | macOS and Xcode only. Builds and runs the iOS unit tests through the root `Package.swift`. There is no Xcode project for the runtime. |
 | `Package.swift` (repo root) | `npm run build:package-swift` | Regenerates `ios/Package.swift`; commit both. Never edit `ios/Package.swift` by hand. |
@@ -338,7 +338,7 @@ Reviewers check the following, roughly in this order. Check them yourself first.
 3. **Conventional title.** The PR title is a valid Conventional Commit. For breaking changes it has `!` after the scope, and the PR description has a `BREAKING CHANGE:` paragraph for the maintainer to add at merge.
 4. **Tests.** A regression test for fixes, new tests for features, and the relevant suites from [Which tests to run](#which-tests-to-run) were run, with results reported.
 5. **CI green.** Including lint: no new Android lint warnings (they fail the build) and no new SwiftLint violations. Pre-existing failures are listed in the PR, not silently fixed or ignored.
-6. **Generated files are regenerated, not hand-edited, and none is missing.** The `native-bridge.js` copies, `ios/Package.swift` and the `core/*.md` plugin docs.
+6. **Generated files are regenerated, not hand-edited, and none is missing.** The `native-bridge.js` and `display-features.js` copies, `ios/Package.swift` and the `core/*.md` plugin docs.
 7. **No dead code left behind.** If your change makes code obsolete, remove it, including related checks and handlers elsewhere. Reviewers regularly ask for this.
 8. **Cross-platform consistency.** If the behavior exists on Android, iOS and web, the PR changes all of them or explains why not.
 9. **Bridge correctness.** Every plugin call is resolved or rejected exactly once (unless `keepAlive` is set), the plugin queue is never blocked, and only JSON-representable values cross the bridge.
@@ -351,7 +351,7 @@ Common reasons PRs are sent back or closed:
 * opened against `main` when the change is breaking (or against `next` when it is not);
 * breaking change with no `BREAKING CHANGE:` paragraph in the PR description (a `!` alone does not reach the changelog or trigger a major), or with `!` before the scope (`feat!(cli):`) instead of after it;
 * edited `CHANGELOG.md` or a version number by hand;
-* changed `core/native-bridge.ts` without rebuilding and committing the generated `native-bridge.js` files;
+* changed `core/native-bridge.ts` or `core/display-features.ts` without rebuilding and committing the generated `native-bridge.js` / `display-features.js` files;
 * edited `ios/Package.swift` directly instead of the root `Package.swift`;
 * added a dependency, or a new public API, without prior discussion;
 * no tests, or tests that don't fail without the fix;
@@ -368,7 +368,7 @@ Tick each item before you open the PR.
 - [ ] No new dependencies, no hand-edited generated files, no `CHANGELOG.md` or version edits
 - [ ] Regression or new tests added (unless the change is exempt: lint, formatting, tooling, docs or CI only)
 - [ ] Ran the commands from [Which tests to run](#which-tests-to-run) for every touched area, plus the lint steps, and your change adds no new failures or warnings (list any pre-existing failures in the PR; see [Local setup](#local-setup))
-- [ ] Regenerated and committed generated files (`native-bridge.js`, `ios/Package.swift`, `core/*.md`) where needed
+- [ ] Regenerated and committed generated files (`native-bridge.js`, `display-features.js`, `ios/Package.swift`, `core/*.md`) where needed
 - [ ] PR title is a valid Conventional Commit, with `!` after the scope, and a `BREAKING CHANGE:` paragraph in the PR description, if breaking
 - [ ] PR description template filled in, including tests run and platforms affected
 - [ ] AI assistance disclosed, if applicable

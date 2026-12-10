@@ -5,7 +5,7 @@ packages are, how the JavaScript runtime talks to the native runtimes, what each
 platform does under the hood, and how the whole thing is built and released.
 
 It describes the repository as it currently stands — last verified against `main` at
-9.1.1 plus the unreleased commits after it, through #8732 (the Capacitor 9 line). This document lives on `main` and `next`; the `8.x`
+9.1.1 plus the unreleased commits after it, through #8775 (the Capacitor 9 line). This document lives on `main` and `next`; the `8.x`
 maintenance branch does not carry it, and several things described here (the SwiftUI app
 shell, the source-first SwiftPM runtime, optional Cordova, the minimum OS and Node
 versions) differ there. Where this document and the source disagree, the source wins; fix
@@ -70,6 +70,11 @@ single most common source of confusion:
    compiled into `android/capacitor/src/main/assets/native-bridge.js` and
    `ios/Sources/Capacitor/assets/native-bridge.js` as generated, committed artifacts.
 
+A third, smaller generated script, **`display-features.js`** (`core/display-features.ts`),
+is not a runtime: it is the Device Posture / Viewport Segments polyfill (§4.1). It is built
+by the same `build:nativebridge` step and committed the same way (§9.3), but it does not
+use the bridge.
+
 ```mermaid
 graph TB
     subgraph WebView["Web view (one JS realm)"]
@@ -133,7 +138,7 @@ graph LR
     end
 
     subgraph Generated["Generated artifacts"]
-        NBJS["native-bridge.js"]
+        NBJS["native-bridge.js<br/>display-features.js"]
         TARS["cli/assets/*.tar.gz"]
     end
 
@@ -165,8 +170,9 @@ Key properties:
 - **The CLI does not depend on the platform packages either.** It resolves them from the
   *app's* `node_modules` at `sync`/`update` time (`resolveNode(config.app.rootDir, '@capacitor/android', …)`),
   so a given CLI version can drive a range of runtime versions.
-- **The only hard cross-package artifact is `native-bridge.js`**, which flows
-  `core → ios` and `core → android` as a committed generated file.
+- **The hard cross-package artifacts are generated scripts**: `native-bridge.js` (the
+  wire-format contract) and the self-contained `display-features.js` polyfill. Both flow
+  `core → ios` and `core → android` as committed generated files.
 
 ### 3.2 `@capacitor/core` — public vs internal
 
@@ -299,6 +305,25 @@ Because `native-bridge.js` has already defined `window.Capacitor.toNative` and f
 the time the app bundle executes, `@capacitor/core`'s `createCapacitor(win)` finds an
 existing `win.Capacitor` and **augments** it rather than replacing it
 (`core/src/runtime.ts`: `const cap = win.Capacitor || {}`).
+
+**Display features polyfill (separate, optional).** Independently of the three scripts
+above, native installs `display-features.js`, which provides `navigator.devicePosture`,
+`window.viewport.segments` and the `--device-posture` / `--*-viewport-segments` /
+`--viewport-segment-*` CSS variables from native fold data. It is on by default and
+switched off with `displayFeatures.polyfill: false` (`cli/src/declarations.ts`, read into
+`CapConfig` / `InstanceConfiguration`). It is registered *before* the scripts above and
+does not use `window.Capacitor`.
+
+- **iOS** (`DisplayFeatures.swift`): `WKWebView` has no synchronous bridge, so the current
+  state is baked into a document-start `WKUserScript` (`forMainFrameOnly: false`) that is
+  re-installed when the layout changes, and pushed to the live page with
+  `evaluateJavaScript`. A real fold division is only reported on iOS 27.1+; before that
+  the state is a single continuous segment.
+- **Android** (`DisplayFeatures.java`): installed only when `DOCUMENT_START_SCRIPT` is
+  supported (there is no head-splicing fallback, unlike the main injector), scoped to the
+  app origin. The script reads state through the `__osDisplayFeaturesNative`
+  `@JavascriptInterface`, fed by Jetpack `WindowInfoTracker`, which `Bridge` starts and
+  stops from `onStart` / `onStop`.
 
 ### 4.2 Message format
 
@@ -1035,8 +1060,9 @@ are pinned there and move every major — read the file for current values. Java
 source/target, `lintOptions` with
 `abortOnError = true` and `warningsAsErrors = true` against a checked-in
 `lint-baseline.xml`. Dependencies are limited to AndroidX (`appcompat`, `core`,
-`activity`, `fragment`, `coordinatorlayout`, `webkit`) — consistent with the project's
-policy of minimising third-party dependencies.
+`activity`, `fragment`, `coordinatorlayout`, `webkit`, and `window` / `window-java` for
+the display features polyfill, pinned by `androidxWindowVersion`) — consistent with the
+project's policy of minimising third-party dependencies.
 
 `android-template/app/build.gradle` applies the generated `capacitor.build.gradle` and
 conditionally applies the Google Services plugin if `google-services.json` exists.
@@ -1326,7 +1352,7 @@ Root scripts:
 | --- | --- |
 | `npm run lint` | `eslint .` (ESLint 10 flat config in `eslint.config.cjs`, TypeScript only) + `prettier --check` (with `prettier-plugin-java`, so Java is formatted too) + `swiftlint lint` + `lint:package-swift` (fails if `ios/Package.swift` is stale) |
 | `npm run fmt` | the same with `--fix` / `--write`, and `build:package-swift` to regenerate `ios/Package.swift` |
-| `npm run build:nativebridge` | `lerna run build:nativebridge` → regenerates the injected bridge for both platforms |
+| `npm run build:nativebridge` | `lerna run build:nativebridge` → regenerates the injected `native-bridge.js` and `display-features.js` for both platforms |
 | `npm run sync-peer-dependencies` | rewrites `@capacitor/core` peer ranges in the platform packages; runs automatically on the npm `version` lifecycle |
 
 ### 9.2 `@capacitor/core`
@@ -1368,17 +1394,23 @@ flowchart LR
     R --> I
 ```
 
-Run `npm run build:nativebridge` after **any** change to `core/native-bridge.ts` and
-commit the two generated files — they are checked in, banner-marked
+`rollup.bridge.config.js` has two entries — `native-bridge.js` and `display-features.js`
+(`core/display-features.ts`, IIFE named `__osDisplayFeaturesPolyfill`) — each written to
+both platform asset directories. The diagram shows the `native-bridge.js` one; the
+polyfill follows the same path without the `replace` step.
+
+Run `npm run build:nativebridge` after **any** change to `core/native-bridge.ts` or
+`core/display-features.ts` and commit the four generated files — they are checked in, banner-marked
 `/* Generated File. Do not edit. */`, and excluded from linting (`.prettierignore`; ESLint
 ignores every `.js` file in `eslint.config.cjs`).
 The replace plugin rewrites `module.exports`, `exports.__esModule` and
 `exports.initBridge` to the unused `dummy` variable, which is why `native-bridge.ts`
 declares `let dummy = {}` at the top.
 
-Android ships the file as an asset; iOS ships it as an SPM `.copy("assets")` resource and
-as `s.resources` in the podspec, and `JSExport.exportBridgeJS` resolves it from
-`Bundle.module` (SwiftPM) or `Bundle(for:)` (CocoaPods).
+Android ships the files as assets; iOS ships them as an SPM `.copy("assets")` resource and
+as `s.resources` in the podspec (both `native-bridge.js` and `display-features.js`), and
+`JSExport.exportBridgeJS` / `displayFeaturesJS` resolve them from `Bundle.module` (SwiftPM)
+or `Bundle(for:)` (CocoaPods).
 
 ### 9.4 `@capacitor/cli`
 
@@ -1542,10 +1574,12 @@ flowchart TB
 | Android instrumented | `android/capacitor/src/androidTest` | connected-device Gradle tasks |
 
 `.github/workflows/ci.yml` runs on PRs to any branch and on pushes to `main`:
-`lint` (macOS, so SwiftLint runs) gates `test-cli`, `test-core`, `test-ios` (macOS and
-Xcode versions are pinned in that job's matrix) and `test-android` (JDK 21).
-`npm run verify` is the per-platform entry point — `xcodebuild build` + `xcodebuild test`
-for iOS, and `clean lint build test` scoped to `:capacitor-android` for Android.
+`lint` (macOS, so SwiftLint runs) gates `test-cli`, `test-core`, `test-ios` (a matrix of
+Xcode versions, currently 27.0 on an iPhone 17 / iOS 27.0 simulator and 27.1 on an iPhone
+Duo / iOS 27.1 simulator, each passed in as `IOS_TEST_DESTINATION`) and `test-android`
+(JDK 21). `npm run verify` is the per-platform entry point — `xcodebuild build` +
+`xcodebuild test` for iOS (honouring `IOS_TEST_DESTINATION`), and `clean lint build test`
+scoped to `:capacitor-android` for Android.
 
 Notable coverage worth keeping green when touching the bridge: `core/src/tests/bridge.spec.ts`
 (drives `initBridge` directly), `plugin.spec.ts` / `runtime.spec.ts` (proxy and header
@@ -1559,9 +1593,10 @@ navigation block on the proxy path).
 
 Things that will bite you when changing this codebase:
 
-1. **`native-bridge.js` is generated and committed.** Editing `core/native-bridge.ts`
-   without running `npm run build:nativebridge` changes nothing at runtime, and the two
-   platform copies will silently drift. `ios/Package.swift` is generated and committed
+1. **`native-bridge.js` and `display-features.js` are generated and committed.** Editing
+   `core/native-bridge.ts` or `core/display-features.ts` without running
+   `npm run build:nativebridge` changes nothing at runtime, and the two platform copies
+   will silently drift. `ios/Package.swift` is generated and committed
    too — `npm run build:package-swift` derives it from the root `Package.swift`, and
    `npm run lint` fails if the committed copy is stale. Edit the root manifest, not it.
 2. **The wire format is a cross-repo contract.** `callbackId` / `pluginId` /
@@ -1572,7 +1607,9 @@ Things that will bite you when changing this codebase:
    code.** They are marked internal but cannot be renamed without a coordinated release.
 4. **Injection order is load-bearing.** The global stub must precede `native-bridge.js`,
    which must precede the plugin shims, all at document-start. Anything that defers a
-   script breaks apps that call plugins during module evaluation.
+   script breaks apps that call plugins during module evaluation. The display features
+   polyfill is the one script outside this chain: it is registered first and is independent
+   of `window.Capacitor`.
 5. **One serial queue per platform for all plugin work.** Blocking it blocks every
    plugin. Dispatch onward and resolve the `PluginCall` from the completion handler.
 6. **Only `keepAlive` calls survive their first result**, and *every* saved call is

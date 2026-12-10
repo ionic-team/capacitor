@@ -42,6 +42,7 @@ template or tooling.
 | --- | --- | --- | --- |
 | `core/src/` | TypeScript | `@capacitor/core` — the module apps import. Plugin proxy, `WebPlugin`, built-in plugin JS. | Changing the public JS API, plugin registration, or a built-in plugin's web implementation |
 | `core/native-bridge.ts` | TypeScript | The bridge IIFE injected into the web view by native. **Separate build.** | Changing the wire protocol, `fetch`/XHR/cookie patching, or bridge globals |
+| `core/display-features.ts` | TypeScript | The Device Posture / Viewport Segments polyfill injected by native (`displayFeatures.polyfill`). Same **separate build** as the bridge. | Changing the polyfill itself; the native fold-data side lives in `DisplayFeatures.swift` / `DisplayFeatures.java` |
 | `cli/src/` | TypeScript (Node) | `@capacitor/cli` — `cap add/copy/update/sync/run/build/migrate` | Changing project scaffolding, plugin discovery, or native-project wiring |
 | `ios/Sources/Capacitor/` | Swift | iOS runtime — bridge, view controller, web view handlers | Changing iOS behaviour |
 | `ios/Sources/CapacitorObjC/` | Objective-C | `CAPPlugin`, `CAPPluginCall`, `CAPPluginMethod` base classes + public headers | Changing the ObjC plugin base API |
@@ -110,7 +111,7 @@ Run from the repo root unless noted:
 npm install                  # workspaces
 npm run lint                 # eslint + prettier --check + swiftlint
 npm run fmt                  # autofix all three
-npm run build:nativebridge   # REQUIRED after editing core/native-bridge.ts
+npm run build:nativebridge   # REQUIRED after editing core/native-bridge.ts or core/display-features.ts
 
 npm run build  -w core       # docgen + tsc + rollup
 npm test       -w core       # jest
@@ -251,13 +252,14 @@ appended automatically — don't add it by hand.
 
 Ordered roughly by how often they actually happen.
 
-1. **Editing `core/native-bridge.ts` without rebuilding.** The file that runs at runtime
-   is the *generated* `android/capacitor/src/main/assets/native-bridge.js` and
-   `ios/Sources/Capacitor/assets/native-bridge.js`. Run `npm run build:nativebridge` and
-   commit both generated files, or your change does nothing.
+1. **Editing `core/native-bridge.ts` or `core/display-features.ts` without rebuilding.**
+   The files that run at runtime are the *generated* `native-bridge.js` and
+   `display-features.js` under `android/capacitor/src/main/assets/` and
+   `ios/Sources/Capacitor/assets/`. Run `npm run build:nativebridge` and commit the
+   generated files, or your change does nothing.
 
 2. **Editing generated files directly.** In this repo the generated, committed files are
-   the two `native-bridge.js` copies (see pitfall 1) and `ios/Package.swift`, which comes
+   the `native-bridge.js` and `display-features.js` copies (see pitfall 1) and `ios/Package.swift`, which comes
    from the root `Package.swift` via `npm run build:package-swift`. `cli/assets/*.tar.gz` is
    build output from `scripts/pack-cli-assets.mjs` and is gitignored. The files you may
    think of as "generated" — `capacitor.settings.gradle`, `app/capacitor.build.gradle`,
@@ -352,7 +354,7 @@ Report actual results; never claim success unverified.
 | Changed | Run |
 | --- | --- |
 | `core/src/**` | `npm test -w core` + `npm run build -w core` |
-| `core/native-bridge.ts` | `npm run build:nativebridge`, then `npm test -w core` |
+| `core/native-bridge.ts`, `core/display-features.ts` | `npm run build:nativebridge`, then `npm test -w core` |
 | `cli/src/**` | `npm run build -w cli` + `npm test -w cli` |
 | `ios/**` | `npm run verify -w ios` (macOS + Xcode required) |
 | `Package.swift` | `npm run build:package-swift`, then commit `ios/Package.swift` |
