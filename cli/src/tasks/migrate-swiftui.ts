@@ -135,26 +135,25 @@ export async function migrateToSwiftUI(config: Config): Promise<void> {
 
   await runTask('Writing App.swift, CapacitorView.swift and SceneDelegate.swift.', async () => {
     const storyboardPath = join(config.ios.nativeTargetDirAbs, 'Base.lproj', 'Main.storyboard');
-    const bridgeClass = existsSync(storyboardPath)
-      ? getStoryboardBridgeSubclass(readFileSync(storyboardPath, 'utf-8'))
-      : null;
+    const storyboard = existsSync(storyboardPath) ? readFileSync(storyboardPath, 'utf-8') : undefined;
+    const bridgeClass = storyboard === undefined ? null : getStoryboardBridgeSubclass(storyboard);
     const capacitorView = bridgeClass ? useBridgeSubclass(assets.capacitorView, bridgeClass) : assets.capacitorView;
     const files: [string, string][] = [
       ['App.swift', assets.app],
       ['CapacitorView.swift', capacitorView],
     ];
     for (const [name, contents] of files) {
-      if (writeAppTargetFile(config, name, contents)) {
-        if (name === 'CapacitorView.swift' && bridgeClass) {
+      if (!writeAppTargetFile(config, name, contents)) {
+        logger.warn(`${name} already exists, skipping.`);
+      } else if (name === 'CapacitorView.swift') {
+        if (bridgeClass && capacitorView !== assets.capacitorView) {
           logger.info(
             `CapacitorView.swift uses your ${bridgeClass} from Main.storyboard as the bridge view controller.`,
           );
-        }
-      } else {
-        logger.warn(`${name} already exists, skipping.`);
-        if (name === 'CapacitorView.swift' && bridgeClass) {
+        } else if (bridgeClass || !storyboard?.includes('customClass="CAPBridgeViewController"')) {
           logger.warn(
-            `Main.storyboard set ${bridgeClass} as the bridge view controller: make sure CapacitorView.swift creates it.`,
+            `Main.storyboard may use a CAPBridgeViewController subclass${bridgeClass ? ` (${bridgeClass})` : ''} that was not carried over. ` +
+              'If so, make sure CapacitorView.swift creates it.',
           );
         }
       }
