@@ -104,6 +104,7 @@ public class Bridge {
     // A reference to the containing Fragment if used
     private final Fragment fragment;
     private WebViewLocalServer localServer;
+    private DisplayFeatures displayFeatures;
     private String localUrl;
     private String appUrl;
     private String appUrlConfig;
@@ -226,8 +227,11 @@ public class Bridge {
 
         // Start the local web server
         JSInjector injector = getJSInjector();
+        String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
+        if (config.isDisplayFeaturesPolyfillEnabled()) {
+            installDisplayFeatures(allowedOrigin);
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
             try {
                 WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), Collections.singleton(allowedOrigin));
                 injector = null;
@@ -970,6 +974,20 @@ public class Bridge {
         return null;
     }
 
+    private void installDisplayFeatures(String allowedOrigin) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try {
+                String script = JSExport.getDisplayFeaturesJS(context);
+                WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton(allowedOrigin));
+                displayFeatures = new DisplayFeatures(context, webView);
+            } catch (JSExportException | IllegalArgumentException ex) {
+                Logger.error("Unable to install the Display Features polyfill", ex);
+            }
+        } else {
+            Logger.warn("Display Features polyfill not installed: this WebView does not support document start scripts");
+        }
+    }
+
     /**
      * Inject JavaScript from an external file before the WebView loads.
      * @param path relative to public folder
@@ -1247,6 +1265,9 @@ public class Bridge {
      * Handle onStart lifecycle event and notify the plugins
      */
     public void onStart() {
+        if (displayFeatures != null) {
+            displayFeatures.start();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStart();
         }
@@ -1274,6 +1295,9 @@ public class Bridge {
      * Handle onStop lifecycle event and notify the plugins
      */
     public void onStop() {
+        if (displayFeatures != null) {
+            displayFeatures.stop();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStop();
         }

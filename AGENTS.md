@@ -116,7 +116,7 @@ npm run build  -w core       # docgen + tsc + rollup
 npm test       -w core       # jest
 npm run build  -w cli
 npm test       -w cli
-npm run verify -w ios        # xcodebuild build + test (macOS; test step targets the iPhone 17 / iOS 27.0 simulator)
+npm run verify -w ios        # xcodebuild build + test (macOS; test step targets iPhone 17 / iOS 27.0 unless IOS_TEST_DESTINATION is set)
 npm run verify -w android    # gradlew clean/lint/build/test for :capacitor-android only (not :capacitor-cordova-android)
 ```
 

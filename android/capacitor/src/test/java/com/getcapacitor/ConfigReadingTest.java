@@ -64,6 +64,7 @@ public class ConfigReadingTest {
             assertEquals("#ffffff", config.getBackgroundColor());
             assertFalse(config.isLoggingEnabled());
             assertEquals(1, config.getPluginConfiguration("SplashScreen").getInt("launchShowDuration", 0));
+            assertTrue(config.isDisplayFeaturesPolyfillEnabled());
         } catch (IOException e) {
             fail();
         }
@@ -79,6 +80,7 @@ public class ConfigReadingTest {
             assertEquals("level 2 append", config.getAppendedUserAgentString());
             assertEquals("#000000", config.getBackgroundColor());
             assertFalse(config.isLoggingEnabled());
+            assertFalse(config.isDisplayFeaturesPolyfillEnabled());
         } catch (IOException e) {
             fail();
         }
