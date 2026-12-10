@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewCompat;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -111,8 +112,13 @@ public class SystemBars extends Plugin {
     protected void handleOnConfigurationChanged(Configuration newConfig) {
         super.handleOnConfigurationChanged(newConfig);
 
-        setStyle(currentGestureBarStyle, BAR_GESTURE_BAR);
-        setStyle(currentStatusBarStyle, BAR_STATUS_BAR);
+        getActivity()
+            .getWindow()
+            .getDecorView()
+            .post(() -> {
+                setStyle(currentGestureBarStyle, BAR_GESTURE_BAR);
+                setStyle(currentStatusBarStyle, BAR_STATUS_BAR);
+            });
     }
 
     private void initSystemBars() {
@@ -157,6 +163,17 @@ public class SystemBars extends Plugin {
         getBridge().executeOnMainThread(() -> {
             setStyle(style, bar);
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void getStyle(final PluginCall call) {
+        String bar = call.getString("bar", BAR_STATUS_BAR);
+
+        getBridge().executeOnMainThread(() -> {
+            JSObject ret = new JSObject();
+            ret.put("style", bar.equals(BAR_GESTURE_BAR) ? currentGestureBarStyle : currentStatusBarStyle);
+            call.resolve(ret);
         });
     }
 
@@ -311,21 +328,21 @@ public class SystemBars extends Plugin {
         return (int) Math.ceil(insetPx / density);
     }
 
-    private void setStyle(String style, String bar) {
-        if (style.equals(STYLE_DEFAULT)) {
-            style = getStyleForTheme();
-        }
+    private void setStyle(String requestedStyle, String bar) {
+        String upperCaseStyle = requestedStyle.toUpperCase(Locale.US);
+        String style = upperCaseStyle.equals(STYLE_DARK) || upperCaseStyle.equals(STYLE_LIGHT) ? upperCaseStyle : STYLE_DEFAULT;
+        String resolvedStyle = style.equals(STYLE_DEFAULT) ? getStyleForTheme() : style;
 
         Window window = getActivity().getWindow();
         WindowInsetsControllerCompat windowInsetsControllerCompat = WindowCompat.getInsetsController(window, window.getDecorView());
         if (bar.isEmpty() || bar.equals(BAR_STATUS_BAR)) {
             currentStatusBarStyle = style;
-            windowInsetsControllerCompat.setAppearanceLightStatusBars(!style.equals(STYLE_DARK));
+            windowInsetsControllerCompat.setAppearanceLightStatusBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
         if (bar.isEmpty() || bar.equals(BAR_GESTURE_BAR)) {
             currentGestureBarStyle = style;
-            windowInsetsControllerCompat.setAppearanceLightNavigationBars(!style.equals(STYLE_DARK));
+            windowInsetsControllerCompat.setAppearanceLightNavigationBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
         getActivity().getWindow().getDecorView().setBackgroundColor(getThemeColor(getContext(), android.R.attr.windowBackground));
