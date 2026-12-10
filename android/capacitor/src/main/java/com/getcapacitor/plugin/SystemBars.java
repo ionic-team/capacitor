@@ -287,12 +287,12 @@ public class SystemBars extends Plugin {
 
         Insets systemBarsInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
 
-        // Convert pixels to density-independent pixels
+        // Convert pixels to density-independent (CSS) pixels
         float density = getActivity().getResources().getDisplayMetrics().density;
-        float topPx = systemBarsInsets.top / density;
-        float rightPx = systemBarsInsets.right / density;
-        float bottomPx = systemBarsInsets.bottom / density;
-        float leftPx = systemBarsInsets.left / density;
+        int top = toCssPixels(systemBarsInsets.top, density);
+        int right = toCssPixels(systemBarsInsets.right, density);
+        int bottom = toCssPixels(systemBarsInsets.bottom, density);
+        int left = toCssPixels(systemBarsInsets.left, density);
 
         // Execute JavaScript to inject the CSS
         getBridge().executeOnMainThread(() -> {
@@ -307,15 +307,25 @@ public class SystemBars extends Plugin {
                       document.documentElement.style.setProperty("--safe-area-inset-left", "%dpx");
                     } catch(e) { console.error('Error injecting safe area CSS:', e); }
                     """,
-                    (int) topPx,
-                    (int) rightPx,
-                    (int) bottomPx,
-                    (int) leftPx
+                    top,
+                    right,
+                    bottom,
+                    left
                 );
 
                 bridge.getWebView().evaluateJavascript(script, null);
             }
         });
+    }
+
+    /**
+     * Converts an inset in physical pixels to whole CSS pixels, rounding up like Chromium does for
+     * `env(safe-area-inset-*)`. Truncating would leave the CSS variables up to 1px smaller than the
+     * real inset (for example 34px instead of 35px for a 97px status bar at density 2.8125), so
+     * content padded with them slips under the system bars.
+     */
+    static int toCssPixels(int insetPx, float density) {
+        return (int) Math.ceil(insetPx / density);
     }
 
     private void setStyle(String requestedStyle, String bar) {
