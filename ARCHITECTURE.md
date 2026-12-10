@@ -4,9 +4,12 @@ This document describes how the Capacitor core repository is put together: what 
 packages are, how the JavaScript runtime talks to the native runtimes, what each
 platform does under the hood, and how the whole thing is built and released.
 
-It describes the repository as it currently stands — last verified against `next` at
-9.0.0-alpha.7. Where this document and the source disagree, the source wins; fix the
-document in the same PR. If you are about to change code, read
+It describes the repository as it currently stands — last verified against `main` at
+9.1.1 plus the unreleased commits after it, through #8732 (the Capacitor 9 line). This document lives on `main` and `next`; the `8.x`
+maintenance branch does not carry it, and several things described here (the SwiftUI app
+shell, the source-first SwiftPM runtime, optional Cordova, the minimum OS and Node
+versions) differ there. Where this document and the source disagree, the source wins; fix
+the document in the same PR. If you are about to change code, read
 [§12 Invariants and gotchas](#12-invariants-and-gotchas) first. This is a
 contributor-facing document — for end-user documentation see
 [capacitorjs.com/docs](https://capacitorjs.com/docs).
@@ -33,6 +36,8 @@ contributor-facing document — for end-user documentation see
 - [9. Build pipeline](#9-build-pipeline)
   - [9.6 Migration tasks](#96-migration-tasks)
 - [10. Release process](#10-release-process)
+  - [10.1 Release branches](#101-release-branches)
+  - [10.2 Native artefacts](#102-native-artefacts)
 - [11. Testing and CI](#11-testing-and-ci)
 - [12. Invariants and gotchas](#12-invariants-and-gotchas)
 
@@ -49,7 +54,7 @@ scaffold native projects:
 | --- | --- | --- |
 | `@capacitor/core` | TypeScript | npm |
 | `@capacitor/cli` | TypeScript (Node) | npm |
-| `@capacitor/ios` | Swift + Objective-C | npm (sources), CocoaPods, SwiftPM |
+| `@capacitor/ios` | Swift + Objective-C | npm (sources), consumed through SwiftPM or CocoaPods by path |
 | `@capacitor/android` | Java | npm (sources), Maven Central |
 
 There are **two distinct JavaScript runtimes** in this repo, and conflating them is the
@@ -274,7 +279,7 @@ flowchart TB
     B["Load config<br/>capacitor.config.json (+ Info.plist / assets)"]
     C["Create web view + configure it"]
     D["Register plugins<br/>iOS: packageClassList · Android: capacitor.plugins.json"]
-    E["Inject script 1: window.Capacitor global stub<br/>DEBUG, isLoggingEnabled, empty Plugins<br/>plus window.WEBVIEW_SERVER_URL"]
+    E["Inject script 1: window.Capacitor global stub<br/>DEBUG, isLoggingEnabled, empty Plugins<br/>plus window.WEBVIEW_SERVER_URL and window.CapacitorNativeConfig"]
     F["Inject script 2: native-bridge.js<br/>defines toNative/fromNative/nativePromise/…"]
     G["Inject script 3: per-plugin shims<br/>window.Capacitor.Plugins.X + window.Capacitor.PluginHeaders"]
     H["Load app URL"]
@@ -509,9 +514,14 @@ lifecycle transitions (`resume`, `pause`) reach the page, and it routes through
   `new cap.Exception('')` so the rejection carries a real stack and `instanceof Error`
   holds. `CapacitorException` exposes `code` (`ExceptionCode.Unimplemented` /
   `Unavailable`) and a free-form `data` bag.
-- **Unimplemented methods.** Web implementations call `this.unimplemented()` /
-  `this.unavailable()` from `WebPlugin`. When no implementation exists at all for the
-  active platform, the proxy throws
+- **Unimplemented methods.** `WebPlugin.unimplemented()` and `WebPlugin.unavailable()`
+  *return* a `CapacitorException` (codes `UNIMPLEMENTED` / `UNAVAILABLE`); they do not
+  throw it. A web implementation has to write `throw this.unimplemented(...)` /
+  `throw this.unavailable(...)`: a bare `this.unavailable(...)` builds the exception and
+  discards it, so the method resolves as if it had succeeded. `SystemBarsPluginWeb`
+  (`core/src/core-plugins.ts`) still has that mistake in `setStyle`, `setAnimation`,
+  `show` and `hide` (its newer `getStyle` throws correctly); correcting the older
+  methods changes what apps observe, so it waits for the next major. When no implementation exists at all for the active platform, the proxy throws
   `"<Plugin>.<method>() is not implemented on <platform>"` with code `UNIMPLEMENTED`
   before anything reaches the bridge.
 - **Result with no stored callback.** If a result arrives for an unknown `callbackId`
@@ -553,7 +563,7 @@ The iOS column above is entirely Grand Central Dispatch because **the runtime is
 Swift 5 and has not adopted strict concurrency.** `Package.swift` declares
 `swift-tools-version: 6.0` but pins the language mode back with `swiftLanguageModes: [.v5]`
 at package level and `.swiftLanguageMode(.v5)` on every Swift target;
-`Capacitor.podspec` declares `swift_version = '5.1'`. Tools version 6 does not imply
+`Capacitor.podspec` declares `swift_version = '5.7'`. Tools version 6 does not imply
 Swift 6 semantics here.
 
 Across `ios/Sources/` there is no `async func`, `await`, `actor`, `Sendable`,
@@ -588,6 +598,14 @@ is the optional interception of `fetch`, `XMLHttpRequest` and `document.cookie`.
 | --- | --- |
 | `plugins.CapacitorHttp.enabled` | Patches `window.fetch` and `window.XMLHttpRequest` |
 | `plugins.CapacitorCookies.enabled` | Redefines the `document.cookie` property descriptor |
+
+`enabled` only controls this patching; the plugins' own methods work either way. A
+separate `plugins.<name>.disabled` switch (`CapacitorHttp`, `CapacitorCookies` and
+`SystemBars`, since 9.1.0) stops the native plugin from being registered at all, so its
+methods fail as unimplemented. `disabled` wins over `enabled`: the patches are not
+applied and the proxy endpoint is not served, because a patched `fetch` with no plugin
+behind it would hang. Native code reads the combined state through
+`PluginConfig.isPatchEnabled()` (iOS) and the equivalent check in `Bridge.java`.
 
 The web layer must know the switch state *before* any app script runs, which is why the
 check is synchronous. iOS reads `window.CapacitorNativeConfig` for both patches. Android
@@ -766,8 +784,9 @@ Swift plugins can build `pluginMethods` directly with
 
 At startup `registerPlugins()`:
 
-1. Always registers the built-ins: `CAPHttpPlugin`, `CAPConsolePlugin`,
-   `CAPWebViewPlugin`, `CAPCookiesPlugin`, `CAPSystemBarsPlugin`.
+1. Registers the built-ins: `CAPHttpPlugin`, `CAPConsolePlugin`, `CAPWebViewPlugin`,
+   `CAPCookiesPlugin`, `CAPSystemBarsPlugin`. `CapacitorHttp`, `CapacitorCookies` and
+   `SystemBars` are skipped (with a log line) when `plugins.<name>.disabled` is `true`.
 2. If `autoRegisterPlugins` (the default), reads `packageClassList` from the bundled
    `capacitor.config.json` and resolves each entry through `NSClassFromString`. The CLI
    populates that list during `cap copy`/`update` by scanning plugin sources for
@@ -835,9 +854,9 @@ the WebKit layer; the OS prompt still applies), `didFail`/`didFailProvisionalNav
   depends on the installed `@capacitor/ios` by path
   (`../../../node_modules/@capacitor/ios`) and on each plugin's own `Package.swift`.
 - **CocoaPods**: `ios/Capacitor.podspec` and `ios/CapacitorCordova.podspec` point at
-  `Sources/` (with an `ios/` prefix when `NATIVE_PUBLISH=true`, because trunk publishes
-  from the repo root while apps consume the npm package). The `Capacitor` podspec
-  excludes the SPM-only `Capacitor-Swift.h` shim, since CocoaPods generates the real one.
+  `Sources/`, and apps consume them by path from `node_modules` through the Podfile the
+  CLI generates. The `Capacitor` podspec excludes the SPM-only `Capacitor-Swift.h` shim,
+  since CocoaPods generates the real one.
 
 ### 5.8 Permissions (iOS)
 
@@ -892,11 +911,19 @@ The `Bridge` constructor, in order:
 4. `setAllowedOriginRules()` — the origin allowlist used by the `WebMessageListener`.
 5. Construct `MessageHandler`.
 6. `registerAllPlugins()` — built-ins `CapacitorCookies`, `WebView`, `CapacitorHttp`,
-   `SystemBars`, then app plugin classes and instances.
+   `SystemBars` (the three that support `disabled` are skipped when it is `true`), then
+   app plugin classes and instances.
 7. `loadWebView()` — install the document-start script, start `WebViewLocalServer`,
    set `BridgeWebChromeClient`/`BridgeWebViewClient`, optionally install a
    `ServiceWorkerClient`, apply any persisted live-update server path, verify the system
    WebView meets `minWebViewVersion` (default 60; Huawei 10), then `loadUrl(appUrl)`.
+
+`BridgeActivity.onDestroy` calls `Bridge.onDestroy`, which notifies plugins
+(`handleOnDestroy`), quits the plugin `HandlerThread` and destroys the `WebView`. A
+`WebView` cannot be destroyed while attached to a window, and the activity's
+`onDetachedFromWindow` does not always follow its `onDestroy`, so `Bridge` destroys the
+view immediately if it is already detached and otherwise from an attach-state listener.
+Without this the page keeps running after the activity is gone.
 
 `Bridge` is constructed only through `Bridge.Builder`, which also registers the two
 built-in message interceptors:
@@ -998,6 +1025,11 @@ The app template (`android-template/app/src/main/AndroidManifest.xml`) declares:
 Cordova plugins' manifest fragments are merged into
 `capacitor-cordova-android-plugins` by the CLI (`writeCordovaAndroidManifest`).
 
+Release builds of the app template enable R8 (`minifyEnabled true`). Because plugin
+classes, `@PluginMethod`s and the permission/activity callbacks are found by reflection,
+the library ships `consumerProguardFiles 'proguard-rules.pro'` to keep them; a new
+reflective entry point needs a keep rule there.
+
 Module build settings (`android/capacitor/build.gradle`): AGP, `compileSdk` and `minSdk`
 are pinned there and move every major — read the file for current values. Java 21
 source/target, `lintOptions` with
@@ -1086,18 +1118,26 @@ JS it means "fire and forget, no callback stored" (§4.3); inbound from native i
 
 ### 6.8 SystemBars and edge-to-edge
 
-`SystemBars` is a built-in plugin on both platforms (`jsName` `SystemBars`), registered
-unconditionally in `CapacitorBridge.registerPlugins()` and `Bridge.registerAllPlugins()`.
+`SystemBars` is a built-in plugin on both platforms (`jsName` `SystemBars`), registered in
+`CapacitorBridge.registerPlugins()` and `Bridge.registerAllPlugins()` unless
+`plugins.SystemBars.disabled` is `true`.
 Its JS interface lives in `core/src/core-plugins.ts`, with `core/system-bars.md` as the
 committed docgen output.
 
 The two platforms carry different weight:
 
-- **iOS** (`Plugins/SystemBars.swift`) exposes `setStyle`, `setAnimation`, `show`, `hide`
-  and defers to `UIViewController` status-bar appearance. Safe areas are already handled
-  by WebKit's `env(safe-area-inset-*)`.
+- **iOS** (`Plugins/SystemBars.swift`) exposes `setStyle`, `getStyle`, `setAnimation`,
+  `show`, `hide` and defers to `UIViewController` status-bar appearance. Safe areas are
+  already handled by WebKit's `env(safe-area-inset-*)`. It is also the only platform that
+  emits the `statusTap` event: the plugin observes `.capacitorStatusBarTapped` (posted
+  by `UIStatusBarManager+CAPHandleTapAction.m`) and calls `notifyListeners("statusTap")`.
 - **Android** (`plugin/SystemBars.java`) additionally owns inset handling,
-  because Android has no equivalent guarantee.
+  because Android has no equivalent guarantee. It has `getStyle` but no `statusTap`.
+
+`getStyle` returns the style that was *requested*, so `DEFAULT` comes back as `DEFAULT`
+rather than the `LIGHT` or `DARK` it currently resolves to. On iOS only the status bar
+has a style, so the `bar` option is ignored there. On web every method is unavailable
+(§4.7).
 
 **The Capacitor 9 default is `insetsHandling: 'native'`.** Android 15 (API 35) made
 edge-to-edge mandatory for apps targeting it, so the app template's `MainActivity` calls
@@ -1140,7 +1180,8 @@ in `loadPluginImplementation()`, which keeps web-only code out of the initial bu
 `WebPlugin` (`core/src/web-plugin.ts`) provides the event machinery that mirrors the
 native side: `addListener`/`removeAllListeners`, `notifyListeners` with
 `retainUntilConsumed`, `registerWindowListener` for bridging DOM events into plugin
-events, and `unimplemented()`/`unavailable()` helpers.
+events, and `unimplemented()`/`unavailable()` helpers. The helpers return the exception
+rather than throwing it, so implementations must `throw` the result (§4.7).
 
 A third-party host can present itself as a non-web, non-native platform by defining
 `window.CapacitorCustomPlatform = { name, plugins }` before `@capacitor/core` loads.
@@ -1205,7 +1246,10 @@ flowchart LR
 ```
 
 - The source of truth is the app's `capacitor.config.*`, typed by the CLI's
-  `declarations.d.ts`. `loadExtConfig` prefers `.ts`, then `.js`, then `.json`.
+  `declarations.d.ts`. `loadExtConfig` prefers `.ts`, then `.js`, then `.json`. A `.ts` or
+  `.js` config is `require()`d (TypeScript is transpiled on the fly); if that fails because
+  the file is an ES module (top-level `await`, `import.meta`), the loader retries with
+  `import()` (`cli/src/util/node.ts`), so ES-module syntax works in `capacitor.config.*`.
 - `cap copy` serialises the evaluated config to `capacitor.config.json` inside each
   native project (stripping `android.buildOptions` / `ios.buildOptions`, which are
   build-time only and must not ship in the app bundle).
@@ -1248,7 +1292,13 @@ Related settings, all under `server` in `capacitor.config`:
   `Bridge.setAllowedOriginRules()`, which scopes the `WebMessageListener` channel
   (§6.2), so a host not on the list cannot reach the bridge even if it loads.
 - **`cleartext`** — Android blocks plaintext HTTP from API 28 onward; this re-enables it.
-  Intended for live-reload against a plain-HTTP dev server.
+  Intended for live-reload against a plain-HTTP dev server. The CLI does it by setting
+  `cleartextTrafficPermitted="true"` on the `<base-config>` of the app's
+  `network-security-config.xml` (creating the file and the manifest reference if absent,
+  tracking what it changed with a marker comment so the change can be reverted), not by
+  editing `usesCleartextTraffic` — see `cli/src/android/network-security-config.ts`. On
+  Android 17 (API 37), `cap run --url` also adds the local-network permission that
+  loading the app from a LAN address now requires (`cli/src/android/local-network.ts`).
 - **`android.allowMixedContent`** — allows a secure page to pull insecure subresources
   (`WebSettings.MIXED_CONTENT_ALWAYS_ALLOW`); same use case.
 - **`hostname`**, **`iosScheme`**, **`androidScheme`** — change the local origin itself.
@@ -1274,8 +1324,8 @@ Root scripts:
 
 | Script | What it does |
 | --- | --- |
-| `npm run lint` | `eslint . --ext ts` + `prettier --check` (with `prettier-plugin-java`, so Java is formatted too) + `swiftlint lint` |
-| `npm run fmt` | the same three with `--fix` / `--write` |
+| `npm run lint` | `eslint .` (ESLint 10 flat config in `eslint.config.cjs`, TypeScript only) + `prettier --check` (with `prettier-plugin-java`, so Java is formatted too) + `swiftlint lint` + `lint:package-swift` (fails if `ios/Package.swift` is stale) |
+| `npm run fmt` | the same with `--fix` / `--write`, and `build:package-swift` to regenerate `ios/Package.swift` |
 | `npm run build:nativebridge` | `lerna run build:nativebridge` → regenerates the injected bridge for both platforms |
 | `npm run sync-peer-dependencies` | rewrites `@capacitor/core` peer ranges in the platform packages; runs automatically on the npm `version` lifecycle |
 
@@ -1320,7 +1370,8 @@ flowchart LR
 
 Run `npm run build:nativebridge` after **any** change to `core/native-bridge.ts` and
 commit the two generated files — they are checked in, banner-marked
-`/* Generated File. Do not edit. */`, and listed in `.eslintignore`/`.prettierignore`.
+`/* Generated File. Do not edit. */`, and excluded from linting (`.prettierignore`; ESLint
+ignores every `.js` file in `eslint.config.cjs`).
 The replace plugin rewrites `module.exports`, `exports.__esModule` and
 `exports.initBridge` to the unused `dummy` variable, which is why `native-bridge.ts`
 declares `let dummy = {}` at the top.
@@ -1394,6 +1445,8 @@ rather than fail when a project has been customised beyond recognition.
 | --- | --- | --- |
 | `migrate.ts` | `cap migrate` | The umbrella migrator. Bumps `@capacitor/*` and known official plugins in `package.json` and installs them; updates the Gradle wrapper, root and app `build.gradle`, `gradle.properties` and `variables.gradle`; removes `jcenter()`; patches `AndroidManifest.xml` and `AppDelegate.swift`; checks the JDK major; prints the breaking-change list. Delegates to the two below. |
 | `migrate-swiftui.ts` | (from `cap migrate`) | Converts a storyboard iOS app to the SwiftUI App-struct layout: rewrites `AppDelegate.swift` into a `@UIApplicationDelegateAdaptor` (keeping or adding `configurationForConnecting`), writes `App.swift`, `CapacitorView.swift` and `SceneDelegate.swift`, repoints `Info.plist` at the SwiftUI scene setup, and registers the new files with the Xcode App target via `addSwiftFileToAppTarget` (`cli/src/util/xcode.ts`). A stock 8.x `SceneDelegate.swift` is replaced with the 9.0 one; a customised one is kept with a warning. Detects partial state and skips rather than half-applying. |
+| `migrate-debug-xcconfig.ts` | (from `cap migrate`) | SwiftPM apps only. Removes the stock `debug.xcconfig` (`CAPACITOR_DEBUG = true`) and the `CAPACITOR_DEBUG` Info.plist key, which Capacitor 9 no longer reads. A customised xcconfig is left in place with a warning. |
+| `migrate-to-modern-project.ts` | (from `cap migrate`) | Adds Apple's recommended build settings to the app's `project.pbxproj` (`ENABLE_USER_SCRIPT_SANDBOXING` for SwiftPM apps, plus a few `CLANG_WARN_*` and string-catalog flags). Warns instead of failing if the project cannot be patched. |
 | `migrate-edge-to-edge.ts` | (from `cap migrate`) | Adds `EdgeToEdge.enable(this)` / `enableEdgeToEdge()` plus the needed imports to the app's `MainActivity` (Java or Kotlin). Skips when `plugins.SystemBars.insetsHandling` is `'disable'` or the activity already opts in; warns with manual instructions if it cannot patch the file. |
 | `migrate-spm.ts` | `cap spm-migration-assistant` | Moves an iOS app from CocoaPods to SwiftPM: extracts the `CapApp-SPM` package directory from the bundled template and deletes `Podfile`, `Podfile.lock` and `App.xcworkspace`. |
 
@@ -1408,9 +1461,8 @@ by tests — see `cli/test/migrate-*.spec.ts` and `cli/test/xcode.spec.ts`.
 Versioning and npm publishing are Lerna-driven from the repo root. `lerna.json` sets
 `conventionalCommits: true`, `tagVersionPrefix: ""` (tags are bare versions like
 `9.0.0`, not `v9.0.0`), `createRelease: "github"`, and message `Release %s`. It also
-pins `command.version.allowBranch` to the release branch, so a version can only be cut
-from there. All four packages are force-published together, so their versions stay in
-lockstep.
+pins `command.version.allowBranch` to the release branch (§10.1). All four packages are
+force-published together, so their versions stay in lockstep.
 
 Root scripts map to release channels:
 
@@ -1425,6 +1477,24 @@ Root scripts map to release channels:
 All publish with `--provenance`. `npm version` triggers
 `scripts/sync-peer-dependencies.mjs` so the platform packages' `@capacitor/core` peer
 range tracks the new version.
+
+### 10.1 Release branches
+
+Each major line is released from its own branch, and `lerna.json`'s
+`command.version.allowBranch` pins which one, so a version can only be cut from there.
+
+| Branch | Line | Releases |
+| --- | --- | --- |
+| `main` | Current stable major (9.x) | `latest`; `allowBranch: "main"`. The `latest`, `latest-from-pre` and `nightly` workflows only run on `refs/heads/main`. |
+| `next` | The next major (10.x) | Pre-releases (`alpha` / `beta` / `rc`, npm tag `next`) once work on that major starts. Until then the branch may lag or be reset from `main`; do not assume it carries 10.x code. |
+| `8.x` | Previous major, maintenance only | Its own `lerna.json` (`allowBranch: "8.x"`), publish workflows pointed at `8.x`, and `ci:publish:latest` / `ci:publish:dev` publish under the npm tags `latest-8` / `dev-8`, so an 8.x release never takes over `latest`. |
+
+Older branches (`7.x` and below) are not maintained. Because the lines are kept in step by
+porting changes by hand, a fix often exists on more than one branch with different
+details (for example the iOS project layout, Node and Xcode versions); a change that
+reaches `main` does not reach `8.x` unless someone ports it.
+
+### 10.2 Native artefacts
 
 Native artefacts are published *after* npm, from `main`:
 
@@ -1530,6 +1600,10 @@ Things that will bite you when changing this codebase:
 14. **Third-party dependencies are restricted by policy** (see `CONTRIBUTING.md`): no new
     CocoaPods or Gradle dependencies without team approval, and no third-party web
     libraries in `@capacitor/core` at all.
-15. **Breaking changes target the pre-release branch, not the stable one** — see
-    `CONTRIBUTING.md` for the current branch map. `lerna.json` enforces this by pinning
-    `allowBranch`, so versioning only runs from the branch it names.
+15. **Breaking changes target the next-major branch (`next`), not `main`** — see
+    `CONTRIBUTING.md` for the current branch map and §10.1 for how each branch releases.
+    `lerna.json` enforces the release side by pinning `allowBranch`, so versioning only
+    runs from the branch it names.
+16. **`WebPlugin.unimplemented()` and `unavailable()` return the exception; they do not
+    throw.** Write `throw this.unavailable(…)`. Without `throw` the web method resolves
+    as a success (§4.7).

@@ -61,7 +61,7 @@ To create a code reproduction:
 
 ### Local setup
 
-Required tools (versions are the ones CI uses on `next`; check `.github/workflows/ci.yml` if in doubt. Older branches such as `main` may use older versions, for example Node 22 and Xcode 26):
+Required tools (versions are the ones CI uses on `main`, the Capacitor 9 line; check `.github/workflows/ci.yml` if in doubt. Other branches may use different versions: `8.x`, for example, uses Node 22 and Xcode 26):
 
 | Tool | Version | Needed for |
 | --- | --- | --- |
@@ -119,15 +119,16 @@ Pick the branch by the kind of change. **A PR opened against the wrong branch wi
 
 | Your change | Target branch |
 | --- | --- |
-| Bug fix, or non-breaking feature, for the current stable major | [`main`](https://github.com/ionic-team/capacitor/tree/main) |
-| Anything breaking (see [below](#what-counts-as-breaking)), or work for the next major | [`next`](https://github.com/ionic-team/capacitor/tree/next) |
-| Fix that must also ship in a maintained older major | the matching `N.x` branch, only if a maintainer asks for it |
+| Bug fix, or non-breaking feature, for the current stable major (Capacitor 9) | [`main`](https://github.com/ionic-team/capacitor/tree/main) |
+| Anything breaking (see [below](#what-counts-as-breaking)), or work for the next major (Capacitor 10) | [`next`](https://github.com/ionic-team/capacitor/tree/next) |
+| Fix that must also ship in the maintained older major (Capacitor 8) | [`8.x`](https://github.com/ionic-team/capacitor/tree/8.x), only if a maintainer asks for it |
 
 Current branches:
 
-* [`main`](https://github.com/ionic-team/capacitor/tree/main): latest stable Capacitor (8.x). Bugfixes and non-breaking features.
-* [`next`](https://github.com/ionic-team/capacitor/tree/next): the next major (9.0 pre-release). Any PR that contains breaking changes goes here.
-* [`7.x`](https://github.com/ionic-team/capacitor/tree/7.x): Capacitor 7
+* [`main`](https://github.com/ionic-team/capacitor/tree/main): latest stable Capacitor (9.x). Bugfixes and non-breaking features.
+* [`next`](https://github.com/ionic-team/capacitor/tree/next): the next major (Capacitor 10.x). Any PR that contains breaking changes goes here. Until work on 10.x starts, this branch may lag behind `main` or be reset from it, so do not assume it holds 10.x code.
+* [`8.x`](https://github.com/ionic-team/capacitor/tree/8.x): Capacitor 8, the previous major. Maintenance only: PRs go here only when a maintainer asks for a port of a fix that landed on `main`.
+* [`7.x`](https://github.com/ionic-team/capacitor/tree/7.x): Capacitor 7 (not maintained)
 * [`6.x`](https://github.com/ionic-team/capacitor/tree/6.x): Capacitor 6 (not maintained)
 * [`5.x`](https://github.com/ionic-team/capacitor/tree/5.x): Capacitor 5 (not maintained)
 * [`4.x`](https://github.com/ionic-team/capacitor/tree/4.x): Capacitor 4 (not maintained)
@@ -145,18 +146,19 @@ Decide using the first rule that applies:
 2. **The change is breaking, or only makes sense for the next major:** start from and target `next`.
 3. **The code you are changing exists only on `next`** (for example something introduced by a `next`-only change, or a file that does not exist on `main`): start from and target `next`.
 4. **The code exists on both `main` and `next`** (the usual case for a bug fix): start from `main` and target `main`. Check by searching for the same function, class or string on both branches (`git grep <symbol> upstream/main` and `git grep <symbol> upstream/next`), not by file path, because paths can differ between the branches. If you are not sure, treat it as existing on both.
-5. **Still unsure:** target `main`, say so in the PR description, and a maintainer will retarget it.
+5. **The code exists only on `8.x`** (for example it was removed or rewritten in Capacitor 9, such as the storyboard-based iOS app template or the Cordova-always-included setup): the fix is for Capacitor 8 only. Open an issue or ask a maintainer first, because `8.x` takes changes only on request.
+6. **Still unsure:** target `main`, say so in the PR description, and a maintainer will retarget it.
 
 Create your branch from the matching remote branch, never from a local branch of unknown age:
 
 ```shell
 git fetch upstream
-git switch -c <branch-name> upstream/main      # or upstream/next
+git switch -c <branch-name> upstream/main      # or upstream/next, or upstream/8.x if asked
 ```
 
-If you are already working in a checkout of `next` and rule 4 says `main`, move your change over: create a branch from `upstream/main`, and re-apply the change there instead of rebasing, because the branches differ.
+If you are already working in a checkout of another branch and rule 4 says `main`, move your change over: create a branch from `upstream/main`, and re-apply the change there instead of rebasing, because the branches differ.
 
-**Fixes may need two PRs.** `main` and `next` are kept in sync by porting changes by hand. If you fix a bug on `main` and the same code exists on `next`, a maintainer may ask you to open a second PR with the same change against `next` (see #8683 and #8684 for an example). Do not do this unprompted; mention in the first PR that the code also exists on `next`. The two branches differ in places (for example the iOS project layout, Node and Xcode versions), so check out the other branch and re-run its tests instead of assuming the change applies cleanly.
+**Fixes may need more than one PR.** The release branches are kept in sync by porting changes by hand. If you fix a bug on `main` and the same code exists on `8.x` (or on `next`, once it carries 10.x work), a maintainer may ask you to open another PR with the same change against that branch (see #8683 and #8684 for an example, and #8765 for the `8.x` port of the `disabled` plugin option). Do not do this unprompted; mention in the first PR that the code also exists on the other branch. The branches differ in places (for example the iOS project layout and minimum OS version, Cordova handling, and the Node, Xcode and Android SDK versions), so check out the other branch and re-run its tests instead of assuming the change applies cleanly.
 
 #### What counts as breaking
 
@@ -361,7 +363,7 @@ Common reasons PRs are sent back or closed:
 Tick each item before you open the PR.
 
 - [ ] A bug has an issue with a reproduction (or the PR says "No related issue" and why), and large changes were agreed with the team
-- [ ] Branched from the latest remote `upstream/main` or `upstream/next`, chosen with [Which branch do I start from?](#which-branch-do-i-start-from)
+- [ ] Branched from the latest remote `upstream/main` (or `upstream/next` or `upstream/8.x` when [the rules](#which-branch-do-i-start-from) say so), chosen with [Which branch do I start from?](#which-branch-do-i-start-from)
 - [ ] The change is one logical change, with no unrelated edits
 - [ ] No new dependencies, no hand-edited generated files, no `CHANGELOG.md` or version edits
 - [ ] Regression or new tests added (unless the change is exempt: lint, formatting, tooling, docs or CI only)
@@ -385,6 +387,7 @@ This monorepo contains core Capacitor components. The npm workspaces are `androi
 
 * `android`: Capacitor Android Runtime
 * `android-template`: Default Android App installed by the CLI
+* `capacitor-cordova-android-plugins`, `capacitor-cordova-ios-plugins`: Staging projects the CLI uses for Cordova plugin compatibility (only when an app has Cordova plugins)
 * `cli`: Capacitor CLI/Build scripts
 * `core`: Capacitor Core JS library
 * `ios`: Capacitor iOS Runtime

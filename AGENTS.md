@@ -27,7 +27,9 @@ choices below are deliberate and should shape any change made here:
   per-platform implementations behind a JSON bridge. Keep scope narrow and normalise
   values across platforms rather than leaking platform shapes into JS.
 - **Cordova is a compatibility target, not a model.** Existing Cordova plugins run
-  alongside Capacitor ones; new work should not take Cordova's shape.
+  alongside Capacitor ones; new work should not take Cordova's shape. Since Capacitor 9 it
+  is opt-in: the CLI wires it in only when the app has a Cordova plugin or sets
+  `forceCordovaInclusion`.
 
 ---
 
@@ -114,7 +116,7 @@ npm run build  -w core       # docgen + tsc + rollup
 npm test       -w core       # jest
 npm run build  -w cli
 npm test       -w cli
-npm run verify -w ios        # xcodebuild build + test (macOS; test step targets the iPhone 17 / iOS 26.5 simulator)
+npm run verify -w ios        # xcodebuild build + test (macOS; test step targets the iPhone 17 / iOS 27.0 simulator)
 npm run verify -w android    # gradlew clean/lint/build/test for :capacitor-android only (not :capacitor-cordova-android)
 ```
 
@@ -126,9 +128,11 @@ lints iOS for you.
 Prettier (`@ionic/prettier-config`): 120 cols, 2-space, single quotes, semicolons,
 trailing commas everywhere, always-parens arrows.
 
-ESLint — `@ionic/eslint-config/recommended`, pinned at `^0.4.0`. Verify against
+ESLint 10 with a flat config (`eslint.config.cjs`, TypeScript files only) —
+`@ionic/eslint-config/recommended`, pinned at `^0.5.0` in `package.json`. Verify against
 `node_modules/@ionic/eslint-config/recommended.js` before trusting any list of rules,
-including this one; newer published versions of that package differ. As installed, the
+including this one; newer published versions of that package differ. The list below was
+written against `0.4.0` and has not been re-checked against `0.5.0`. As installed, the
 rules it adds are:
 
 - `@typescript-eslint/consistent-type-imports` — type-only imports must use
@@ -167,7 +171,7 @@ deliberate, not an oversight, and it is the thing agents most often get wrong in
 
 `Package.swift` uses `swift-tools-version: 6.0` but pins the language mode back:
 `swiftLanguageModes: [.v5]` at package level and `.swiftLanguageMode(.v5)` on each Swift
-target. `Capacitor.podspec` declares `swift_version = '5.1'`. Tools version 6 does **not**
+target. `Capacitor.podspec` declares `swift_version = '5.7'`. Tools version 6 does **not**
 mean Swift 6 semantics here.
 
 What that means in practice — current state of `ios/Sources/`: there is **no**
@@ -229,11 +233,14 @@ appended automatically — don't add it by hand.
 
 ### Pull requests
 
-- **Branch targeting matters.** Bugfixes and non-breaking features go to the stable
-  branch; anything breaking goes to the pre-release branch. `CONTRIBUTING.md` has the
-  current branch map and is the source of truth — check it rather than assuming.
-  `lerna.json` pins `command.version.allowBranch`, so releases can only be cut from the
-  branch it names.
+- **Branch targeting matters.** `main` is the current stable major (Capacitor 9.x):
+  bugfixes and non-breaking features. `next` is the next major (10.x): anything breaking.
+  `8.x` is the previous major, maintenance only: a fix goes there only when a maintainer
+  asks for it, as a separate PR. The branches differ (iOS project layout, minimum OS, Node
+  and Xcode versions, Cordova handling), so re-run that branch's tests rather than assuming
+  a change ports cleanly. `CONTRIBUTING.md` has the full branch map and is the source of
+  truth — check it rather than assuming. `lerna.json` pins `command.version.allowBranch`,
+  so releases can only be cut from the branch it names.
 - **Consult the team before large changes** — open a discussion first.
 - **No new dependencies** — see *Design stance*.
 - Bug reports need a minimal reproduction app.
@@ -296,6 +303,11 @@ Ordered roughly by how often they actually happen.
    Forgetting the two registration lists is the single most common miss: the plugin
    builds, exports cleanly, and is simply absent at runtime.
 
+   If the plugin should support `plugins.<Name>.disabled` (as `CapacitorHttp`,
+   `CapacitorCookies` and `SystemBars` do), also add its name to `DISABLEABLE_PLUGINS`
+   in `Bridge.java` and to `isDisabled(_:)` in `CapacitorBridge.swift`, and document the
+   option in `cli/src/declarations.ts`.
+
 8. **Changing a built-in plugin's interface without regenerating docs.**
    `core/cookies.md`, `core/http.md` and `core/system-bars.md` are committed docgen
    output. Run `npm run docgen -w core` (or a full `npm run build -w core`) and commit them.
@@ -316,12 +328,20 @@ Ordered roughly by how often they actually happen.
     (see *Swift version and concurrency*). Reaching for any of them is a change of
     direction, not a cleanup.
 
-12. **Targeting the wrong branch.** A breaking change opened against the stable branch
-    will be sent back. See `CONTRIBUTING.md`.
+12. **Targeting the wrong branch.** A breaking change opened against `main` (the stable
+    branch) will be sent back to `next`, and a non-breaking fix opened against `next`
+    will be sent back to `main`. See `CONTRIBUTING.md`.
 
 13. **Adding comments nobody asked for.** Match the surrounding density. The existing
     comments in the bridge files explain *non-obvious constraints* (why a counter is
     randomised, why a notification is dropped rather than deferred) — that is the bar.
+
+14. **Forgetting `throw` on `WebPlugin.unimplemented()` / `unavailable()`.** Both
+    *return* a `CapacitorException`; they do not throw it. `throw this.unavailable(…)` is
+    the correct form. A bare `this.unavailable(…)` is a no-op and the web method resolves
+    successfully (`SystemBarsPluginWeb` still has this bug in `setStyle`, `setAnimation`,
+    `show` and `hide`; fixing it is breaking, so it waits for the next major. Do not copy
+    those methods; `getStyle` is the correct form).
 
 ---
 
