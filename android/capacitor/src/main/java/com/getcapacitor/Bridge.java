@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.view.View;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.ValueCallback;
@@ -114,6 +115,7 @@ public class Bridge {
     private Boolean canInjectJS = true;
     // A reference to the main WebView for the app
     private final WebView webView;
+    private volatile boolean webViewDestroyed = false;
     private BridgeWebViewClient webViewClient;
     private App app;
 
@@ -1310,12 +1312,48 @@ public class Bridge {
         }
 
         handlerThread.quitSafely();
+
+        destroyWebViewWhenDetached();
     }
 
     /**
      * Handle onDetachedFromWindow lifecycle event
      */
     public void onDetachedFromWindow() {
+        destroyWebView();
+    }
+
+    /**
+     * The host activity's onDetachedFromWindow does not always follow its onDestroy: not when the
+     * activity is destroyed before its window was added, nor when a recreated activity takes the
+     * window over. A WebView can't be destroyed while it is still attached, so destroy it now if it
+     * is in no window, or once it leaves the window. Otherwise its page keeps running.
+     */
+    private void destroyWebViewWhenDetached() {
+        if (!webView.isAttachedToWindow()) {
+            destroyWebView();
+            return;
+        }
+
+        webView.addOnAttachStateChangeListener(
+            new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(@NonNull View view) {}
+
+                @Override
+                public void onViewDetachedFromWindow(@NonNull View view) {
+                    view.removeOnAttachStateChangeListener(this);
+                    destroyWebView();
+                }
+            }
+        );
+    }
+
+    private void destroyWebView() {
+        if (webViewDestroyed) {
+            return;
+        }
+        webViewDestroyed = true;
         webView.removeAllViews();
         webView.destroy();
     }
