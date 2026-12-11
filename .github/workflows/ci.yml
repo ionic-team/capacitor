@@ -120,8 +120,6 @@ jobs:
         working-directory: ./ios
         env:
           IOS_TEST_DESTINATION: ${{ matrix.destination }}
-#      - name: Validate native podspec
-#        run: sh ./scripts/native-podspec.sh lint
   test-android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
