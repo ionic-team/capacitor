@@ -137,11 +137,14 @@ public class Bridge {
 
     private Map<String, MessageHandler.Interceptor> interceptors = new HashMap<>();
 
+    // Guards savedCalls and the permission call ID queues accessed from multiple threads.
+    private final Object savedCallsLock = new Object();
+
     // Stored plugin calls that we're keeping around to call again someday
     private Map<String, PluginCall> savedCalls = new HashMap<>();
 
     // The call IDs of saved plugin calls with associated plugin id for handling permissions
-    private Map<String, LinkedList<String>> savedPermissionCallIds = new HashMap<>();
+    private final Map<String, LinkedList<String>> savedPermissionCallIds = new HashMap<>();
 
     // Store a plugin that started a new activity, in case we need to resume
     // the app and return that data back
@@ -530,7 +533,9 @@ public class Bridge {
     }
 
     public void reset() {
-        savedCalls = new HashMap<>();
+        synchronized (savedCallsLock) {
+            savedCalls = new HashMap<>();
+        }
         for (PluginHandle handle : this.plugins.values()) {
             handle.getInstance().removeAllListeners();
         }
@@ -854,7 +859,9 @@ public class Bridge {
      * @param call
      */
     public void saveCall(PluginCall call) {
-        this.savedCalls.put(call.getCallbackId(), call);
+        synchronized (savedCallsLock) {
+            this.savedCalls.put(call.getCallbackId(), call);
+        }
     }
 
     /**
@@ -867,7 +874,9 @@ public class Bridge {
             return null;
         }
 
-        return this.savedCalls.get(callbackId);
+        synchronized (savedCallsLock) {
+            return this.savedCalls.get(callbackId);
+        }
     }
 
     PluginCall getPluginCallForLastActivity() {
@@ -893,7 +902,9 @@ public class Bridge {
      * @param callbackId an ID of a callback to release
      */
     public void releaseCall(String callbackId) {
-        this.savedCalls.remove(callbackId);
+        synchronized (savedCallsLock) {
+            this.savedCalls.remove(callbackId);
+        }
     }
 
     /**
@@ -903,13 +914,15 @@ public class Bridge {
      * @return The saved plugin call
      */
     protected PluginCall getPermissionCall(String pluginId) {
-        LinkedList<String> permissionCallIds = this.savedPermissionCallIds.get(pluginId);
-        String savedCallId = null;
-        if (permissionCallIds != null) {
-            savedCallId = permissionCallIds.poll();
-        }
+        synchronized (savedCallsLock) {
+            LinkedList<String> permissionCallIds = this.savedPermissionCallIds.get(pluginId);
+            String savedCallId = null;
+            if (permissionCallIds != null) {
+                savedCallId = permissionCallIds.poll();
+            }
 
-        return getSavedCall(savedCallId);
+            return this.savedCalls.get(savedCallId);
+        }
     }
 
     /**
@@ -919,12 +932,14 @@ public class Bridge {
      */
     protected void savePermissionCall(PluginCall call) {
         if (call != null) {
-            if (!savedPermissionCallIds.containsKey(call.getPluginId())) {
-                savedPermissionCallIds.put(call.getPluginId(), new LinkedList<>());
-            }
+            synchronized (savedCallsLock) {
+                if (!savedPermissionCallIds.containsKey(call.getPluginId())) {
+                    savedPermissionCallIds.put(call.getPluginId(), new LinkedList<>());
+                }
 
-            savedPermissionCallIds.get(call.getPluginId()).add(call.getCallbackId());
-            saveCall(call);
+                savedPermissionCallIds.get(call.getPluginId()).add(call.getCallbackId());
+                savedCalls.put(call.getCallbackId(), call);
+            }
         }
     }
 
