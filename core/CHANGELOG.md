@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [8.7.0](https://github.com/ionic-team/capacitor/compare/8.6.3...8.7.0) (2026-12-11)
+
+### Features
+
+- add disabled option to CapacitorHttp, CapacitorCookies and SystemBars (8.x) ([#8765](https://github.com/ionic-team/capacitor/issues/8765)) ([dd9593a](https://github.com/ionic-team/capacitor/commit/dd9593ada8b3819e50f670a7b70ac44702920b74))
+
 ## [8.6.3](https://github.com/ionic-team/capacitor/compare/8.6.2...8.6.3) (2026-11-25)
 
 **Note:** Version bump only for package @capacitor/core
