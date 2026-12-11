@@ -290,7 +290,7 @@ export async function logCordovaManualSteps(cordovaPlugins: Plugin[], config: Co
   });
 }
 
-async function logiOSPlist(configElement: any, config: Config, plugin: Plugin) {
+export async function logiOSPlist(configElement: any, config: Config, plugin: Plugin): Promise<void> {
   let plistPath = resolve(config.ios.nativeTargetDirAbs, 'Info.plist');
   if (config.app.extConfig.ios?.scheme) {
     plistPath = resolve(config.ios.nativeProjectDirAbs, `${config.app.extConfig.ios?.scheme}-Info.plist`);
@@ -400,7 +400,9 @@ async function logiOSPlist(configElement: any, config: Config, plugin: Plugin) {
         parsedRequiredElements.push(rootOfRequiredElementsToAdd);
 
         const doesContainElements = (requiredElementsArray: any[], existingElementsArray: any[]) => {
-          for (const requiredElement of requiredElementsArray) {
+          // Childless elements such as <true/> have no children array; treat that as nothing required.
+          const requiredElements = Array.isArray(requiredElementsArray) ? requiredElementsArray : [];
+          for (const requiredElement of requiredElements) {
             if (requiredElement.name === 'key' || requiredElement.name === 'string') {
               let foundMatch = false;
               for (const existingElement of existingElementsArray) {
