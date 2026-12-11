@@ -61,7 +61,7 @@ To create a code reproduction:
 
 ### Local setup
 
-Required tools (versions are the ones CI uses on `next`; check `.github/workflows/ci.yml` if in doubt. Older branches such as `main` may use older versions, for example Node 22 and Xcode 26):
+Required tools (versions are the ones CI uses on `main`, the Capacitor 9 line; check `.github/workflows/ci.yml` if in doubt. Other branches may use different versions: `8.x`, for example, uses Node 22 and Xcode 26):
 
 | Tool | Version | Needed for |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ Required tools (versions are the ones CI uses on `next`; check `.github/workflow
 | npm | the one bundled with Node | everything |
 | JDK | 21 | Android (`android/`) |
 | Android SDK | installed through Android Studio; Gradle itself runs through `android/gradlew` | Android |
-| macOS, Xcode 27 and an iOS 27 simulator (iPhone 17) | CI uses Xcode 27.0 | iOS (`ios/`) |
+| macOS, Xcode 27 and an iOS 27 simulator (iPhone 17) | CI tests with Xcode 27.0 and 27.1; `npm run verify -w ios` defaults to iPhone 17 / iOS 27.0 unless `IOS_TEST_DESTINATION` is set | iOS (`ios/`) |
 | SwiftLint | latest (`brew install swiftlint`) | iOS linting, macOS only |
 
 You can only build and test the platforms your machine supports. Without macOS you cannot run the iOS tests locally. Say so in the PR; CI runs them.
@@ -119,15 +119,16 @@ Pick the branch by the kind of change. **A PR opened against the wrong branch wi
 
 | Your change | Target branch |
 | --- | --- |
-| Bug fix, or non-breaking feature, for the current stable major | [`main`](https://github.com/ionic-team/capacitor/tree/main) |
-| Anything breaking (see [below](#what-counts-as-breaking)), or work for the next major | [`next`](https://github.com/ionic-team/capacitor/tree/next) |
-| Fix that must also ship in a maintained older major | the matching `N.x` branch, only if a maintainer asks for it |
+| Bug fix, or non-breaking feature, for the current stable major (Capacitor 9) | [`main`](https://github.com/ionic-team/capacitor/tree/main) |
+| Anything breaking (see [below](#what-counts-as-breaking)), or work for the next major (Capacitor 10) | [`next`](https://github.com/ionic-team/capacitor/tree/next) |
+| Fix that must also ship in the maintained older major (Capacitor 8) | [`8.x`](https://github.com/ionic-team/capacitor/tree/8.x), only if a maintainer asks for it |
 
 Current branches:
 
-* [`main`](https://github.com/ionic-team/capacitor/tree/main): latest stable Capacitor (8.x). Bugfixes and non-breaking features.
-* [`next`](https://github.com/ionic-team/capacitor/tree/next): the next major (9.0 pre-release). Any PR that contains breaking changes goes here.
-* [`7.x`](https://github.com/ionic-team/capacitor/tree/7.x): Capacitor 7
+* [`main`](https://github.com/ionic-team/capacitor/tree/main): latest stable Capacitor (9.x). Bugfixes and non-breaking features.
+* [`next`](https://github.com/ionic-team/capacitor/tree/next): the next major (Capacitor 10.x). Any PR that contains breaking changes goes here. Until work on 10.x starts, this branch may lag behind `main` or be reset from it, so do not assume it holds 10.x code.
+* [`8.x`](https://github.com/ionic-team/capacitor/tree/8.x): Capacitor 8, the previous major. Maintenance only: PRs go here only when a maintainer asks for a port of a fix that landed on `main`.
+* [`7.x`](https://github.com/ionic-team/capacitor/tree/7.x): Capacitor 7 (not maintained)
 * [`6.x`](https://github.com/ionic-team/capacitor/tree/6.x): Capacitor 6 (not maintained)
 * [`5.x`](https://github.com/ionic-team/capacitor/tree/5.x): Capacitor 5 (not maintained)
 * [`4.x`](https://github.com/ionic-team/capacitor/tree/4.x): Capacitor 4 (not maintained)
@@ -145,18 +146,19 @@ Decide using the first rule that applies:
 2. **The change is breaking, or only makes sense for the next major:** start from and target `next`.
 3. **The code you are changing exists only on `next`** (for example something introduced by a `next`-only change, or a file that does not exist on `main`): start from and target `next`.
 4. **The code exists on both `main` and `next`** (the usual case for a bug fix): start from `main` and target `main`. Check by searching for the same function, class or string on both branches (`git grep <symbol> upstream/main` and `git grep <symbol> upstream/next`), not by file path, because paths can differ between the branches. If you are not sure, treat it as existing on both.
-5. **Still unsure:** target `main`, say so in the PR description, and a maintainer will retarget it.
+5. **The code exists only on `8.x`** (for example it was removed or rewritten in Capacitor 9, such as the storyboard-based iOS app template or the Cordova-always-included setup): the fix is for Capacitor 8 only. Open an issue or ask a maintainer first, because `8.x` takes changes only on request.
+6. **Still unsure:** target `main`, say so in the PR description, and a maintainer will retarget it.
 
 Create your branch from the matching remote branch, never from a local branch of unknown age:
 
 ```shell
 git fetch upstream
-git switch -c <branch-name> upstream/main      # or upstream/next
+git switch -c <branch-name> upstream/main      # or upstream/next, or upstream/8.x if asked
 ```
 
-If you are already working in a checkout of `next` and rule 4 says `main`, move your change over: create a branch from `upstream/main`, and re-apply the change there instead of rebasing, because the branches differ.
+If you are already working in a checkout of another branch and rule 4 says `main`, move your change over: create a branch from `upstream/main`, and re-apply the change there instead of rebasing, because the branches differ.
 
-**Fixes may need two PRs.** `main` and `next` are kept in sync by porting changes by hand. If you fix a bug on `main` and the same code exists on `next`, a maintainer may ask you to open a second PR with the same change against `next` (see #8683 and #8684 for an example). Do not do this unprompted; mention in the first PR that the code also exists on `next`. The two branches differ in places (for example the iOS project layout, Node and Xcode versions), so check out the other branch and re-run its tests instead of assuming the change applies cleanly.
+**Fixes may need more than one PR.** The release branches are kept in sync by porting changes by hand. If you fix a bug on `main` and the same code exists on `8.x` (or on `next`, once it carries 10.x work), a maintainer may ask you to open another PR with the same change against that branch (see #8683 and #8684 for an example, and #8765 for the `8.x` port of the `disabled` plugin option). Do not do this unprompted; mention in the first PR that the code also exists on the other branch. The branches differ in places (for example the iOS project layout and minimum OS version, Cordova handling, and the Node, Xcode and Android SDK versions), so check out the other branch and re-run its tests instead of assuming the change applies cleanly.
 
 #### What counts as breaking
 
@@ -249,7 +251,7 @@ Run the checks for every area you touched **before** opening the PR, and report 
 | You changed | Run | Notes |
 | --- | --- | --- |
 | `core/src/**` | `npm run build -w core` then `npm test -w core` | Jest. `build` also regenerates the plugin docs (`core/*.md`); commit any docs it changes. |
-| `core/native-bridge.ts` | `npm run build:nativebridge`, then `npm test -w core` | Commit the regenerated `native-bridge.js` files under `android/` and `ios/`, otherwise your change does nothing at runtime. |
+| `core/native-bridge.ts`, `core/display-features.ts` | `npm run build:nativebridge`, then `npm test -w core` | Commit the regenerated `native-bridge.js` and `display-features.js` files under `android/` and `ios/`, otherwise your change does nothing at runtime. |
 | `cli/src/**` | `npm run build -w cli` then `npm test -w cli` | Jest, run serially. |
 | `ios/**` | `npm run verify -w ios` | macOS and Xcode only. Builds and runs the iOS unit tests through the root `Package.swift`. There is no Xcode project for the runtime. |
 | `Package.swift` (repo root) | `npm run build:package-swift` | Regenerates `ios/Package.swift`; commit both. Never edit `ios/Package.swift` by hand. |
@@ -336,7 +338,7 @@ Reviewers check the following, roughly in this order. Check them yourself first.
 3. **Conventional title.** The PR title is a valid Conventional Commit. For breaking changes it has `!` after the scope, and the PR description has a `BREAKING CHANGE:` paragraph for the maintainer to add at merge.
 4. **Tests.** A regression test for fixes, new tests for features, and the relevant suites from [Which tests to run](#which-tests-to-run) were run, with results reported.
 5. **CI green.** Including lint: no new Android lint warnings (they fail the build) and no new SwiftLint violations. Pre-existing failures are listed in the PR, not silently fixed or ignored.
-6. **Generated files are regenerated, not hand-edited, and none is missing.** The `native-bridge.js` copies, `ios/Package.swift` and the `core/*.md` plugin docs.
+6. **Generated files are regenerated, not hand-edited, and none is missing.** The `native-bridge.js` and `display-features.js` copies, `ios/Package.swift` and the `core/*.md` plugin docs.
 7. **No dead code left behind.** If your change makes code obsolete, remove it, including related checks and handlers elsewhere. Reviewers regularly ask for this.
 8. **Cross-platform consistency.** If the behavior exists on Android, iOS and web, the PR changes all of them or explains why not.
 9. **Bridge correctness.** Every plugin call is resolved or rejected exactly once (unless `keepAlive` is set), the plugin queue is never blocked, and only JSON-representable values cross the bridge.
@@ -349,7 +351,7 @@ Common reasons PRs are sent back or closed:
 * opened against `main` when the change is breaking (or against `next` when it is not);
 * breaking change with no `BREAKING CHANGE:` paragraph in the PR description (a `!` alone does not reach the changelog or trigger a major), or with `!` before the scope (`feat!(cli):`) instead of after it;
 * edited `CHANGELOG.md` or a version number by hand;
-* changed `core/native-bridge.ts` without rebuilding and committing the generated `native-bridge.js` files;
+* changed `core/native-bridge.ts` or `core/display-features.ts` without rebuilding and committing the generated `native-bridge.js` / `display-features.js` files;
 * edited `ios/Package.swift` directly instead of the root `Package.swift`;
 * added a dependency, or a new public API, without prior discussion;
 * no tests, or tests that don't fail without the fix;
@@ -361,12 +363,12 @@ Common reasons PRs are sent back or closed:
 Tick each item before you open the PR.
 
 - [ ] A bug has an issue with a reproduction (or the PR says "No related issue" and why), and large changes were agreed with the team
-- [ ] Branched from the latest remote `upstream/main` or `upstream/next`, chosen with [Which branch do I start from?](#which-branch-do-i-start-from)
+- [ ] Branched from the latest remote `upstream/main` (or `upstream/next` or `upstream/8.x` when [the rules](#which-branch-do-i-start-from) say so), chosen with [Which branch do I start from?](#which-branch-do-i-start-from)
 - [ ] The change is one logical change, with no unrelated edits
 - [ ] No new dependencies, no hand-edited generated files, no `CHANGELOG.md` or version edits
 - [ ] Regression or new tests added (unless the change is exempt: lint, formatting, tooling, docs or CI only)
 - [ ] Ran the commands from [Which tests to run](#which-tests-to-run) for every touched area, plus the lint steps, and your change adds no new failures or warnings (list any pre-existing failures in the PR; see [Local setup](#local-setup))
-- [ ] Regenerated and committed generated files (`native-bridge.js`, `ios/Package.swift`, `core/*.md`) where needed
+- [ ] Regenerated and committed generated files (`native-bridge.js`, `display-features.js`, `ios/Package.swift`, `core/*.md`) where needed
 - [ ] PR title is a valid Conventional Commit, with `!` after the scope, and a `BREAKING CHANGE:` paragraph in the PR description, if breaking
 - [ ] PR description template filled in, including tests run and platforms affected
 - [ ] AI assistance disclosed, if applicable
@@ -385,6 +387,7 @@ This monorepo contains core Capacitor components. The npm workspaces are `androi
 
 * `android`: Capacitor Android Runtime
 * `android-template`: Default Android App installed by the CLI
+* `capacitor-cordova-android-plugins`, `capacitor-cordova-ios-plugins`: Staging projects the CLI uses for Cordova plugin compatibility (only when an app has Cordova plugins)
 * `cli`: Capacitor CLI/Build scripts
 * `core`: Capacitor Core JS library
 * `ios`: Capacitor iOS Runtime

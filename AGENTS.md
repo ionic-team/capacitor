@@ -27,7 +27,9 @@ choices below are deliberate and should shape any change made here:
   per-platform implementations behind a JSON bridge. Keep scope narrow and normalise
   values across platforms rather than leaking platform shapes into JS.
 - **Cordova is a compatibility target, not a model.** Existing Cordova plugins run
-  alongside Capacitor ones; new work should not take Cordova's shape.
+  alongside Capacitor ones; new work should not take Cordova's shape. Since Capacitor 9 it
+  is opt-in: the CLI wires it in only when the app has a Cordova plugin or sets
+  `forceCordovaInclusion`.
 
 ---
 
@@ -40,6 +42,7 @@ template or tooling.
 | --- | --- | --- | --- |
 | `core/src/` | TypeScript | `@capacitor/core` — the module apps import. Plugin proxy, `WebPlugin`, built-in plugin JS. | Changing the public JS API, plugin registration, or a built-in plugin's web implementation |
 | `core/native-bridge.ts` | TypeScript | The bridge IIFE injected into the web view by native. **Separate build.** | Changing the wire protocol, `fetch`/XHR/cookie patching, or bridge globals |
+| `core/display-features.ts` | TypeScript | The Device Posture / Viewport Segments polyfill injected by native (`displayFeatures.polyfill`). Same **separate build** as the bridge. | Changing the polyfill itself; the native fold-data side lives in `DisplayFeatures.swift` / `DisplayFeatures.java` |
 | `cli/src/` | TypeScript (Node) | `@capacitor/cli` — `cap add/copy/update/sync/run/build/migrate` | Changing project scaffolding, plugin discovery, or native-project wiring |
 | `ios/Sources/Capacitor/` | Swift | iOS runtime — bridge, view controller, web view handlers | Changing iOS behaviour |
 | `ios/Sources/CapacitorObjC/` | Objective-C | `CAPPlugin`, `CAPPluginCall`, `CAPPluginMethod` base classes + public headers | Changing the ObjC plugin base API |
@@ -108,7 +111,7 @@ Run from the repo root unless noted:
 npm install                  # workspaces
 npm run lint                 # eslint + prettier --check + swiftlint
 npm run fmt                  # autofix all three
-npm run build:nativebridge   # REQUIRED after editing core/native-bridge.ts
+npm run build:nativebridge   # REQUIRED after editing core/native-bridge.ts or core/display-features.ts
 
 npm run build  -w core       # docgen + tsc + rollup
 npm test       -w core       # jest
@@ -126,9 +129,11 @@ lints iOS for you.
 Prettier (`@ionic/prettier-config`): 120 cols, 2-space, single quotes, semicolons,
 trailing commas everywhere, always-parens arrows.
 
-ESLint — `@ionic/eslint-config/recommended`, pinned at `^0.4.0`. Verify against
+ESLint 10 with a flat config (`eslint.config.cjs`, TypeScript files only) —
+`@ionic/eslint-config/recommended`, pinned at `^0.5.0` in `package.json`. Verify against
 `node_modules/@ionic/eslint-config/recommended.js` before trusting any list of rules,
-including this one; newer published versions of that package differ. As installed, the
+including this one; newer published versions of that package differ. The list below was
+written against `0.4.0` and has not been re-checked against `0.5.0`. As installed, the
 rules it adds are:
 
 - `@typescript-eslint/consistent-type-imports` — type-only imports must use
@@ -167,7 +172,7 @@ deliberate, not an oversight, and it is the thing agents most often get wrong in
 
 `Package.swift` uses `swift-tools-version: 6.0` but pins the language mode back:
 `swiftLanguageModes: [.v5]` at package level and `.swiftLanguageMode(.v5)` on each Swift
-target. `Capacitor.podspec` declares `swift_version = '5.1'`. Tools version 6 does **not**
+target. `Capacitor.podspec` declares `swift_version = '5.7'`. Tools version 6 does **not**
 mean Swift 6 semantics here.
 
 What that means in practice — current state of `ios/Sources/`: there is **no**
@@ -229,11 +234,14 @@ appended automatically — don't add it by hand.
 
 ### Pull requests
 
-- **Branch targeting matters.** Bugfixes and non-breaking features go to the stable
-  branch; anything breaking goes to the pre-release branch. `CONTRIBUTING.md` has the
-  current branch map and is the source of truth — check it rather than assuming.
-  `lerna.json` pins `command.version.allowBranch`, so releases can only be cut from the
-  branch it names.
+- **Branch targeting matters.** `main` is the current stable major (Capacitor 9.x):
+  bugfixes and non-breaking features. `next` is the next major (10.x): anything breaking.
+  `8.x` is the previous major, maintenance only: a fix goes there only when a maintainer
+  asks for it, as a separate PR. The branches differ (iOS project layout, minimum OS, Node
+  and Xcode versions, Cordova handling), so re-run that branch's tests rather than assuming
+  a change ports cleanly. `CONTRIBUTING.md` has the full branch map and is the source of
+  truth — check it rather than assuming. `lerna.json` pins `command.version.allowBranch`,
+  so releases can only be cut from the branch it names.
 - **Consult the team before large changes** — open a discussion first.
 - **No new dependencies** — see *Design stance*.
 - Bug reports need a minimal reproduction app.
@@ -244,13 +252,14 @@ appended automatically — don't add it by hand.
 
 Ordered roughly by how often they actually happen.
 
-1. **Editing `core/native-bridge.ts` without rebuilding.** The file that runs at runtime
-   is the *generated* `android/capacitor/src/main/assets/native-bridge.js` and
-   `ios/Sources/Capacitor/assets/native-bridge.js`. Run `npm run build:nativebridge` and
-   commit both generated files, or your change does nothing.
+1. **Editing `core/native-bridge.ts` or `core/display-features.ts` without rebuilding.**
+   The files that run at runtime are the *generated* `native-bridge.js` and
+   `display-features.js` under `android/capacitor/src/main/assets/` and
+   `ios/Sources/Capacitor/assets/`. Run `npm run build:nativebridge` and commit the
+   generated files, or your change does nothing.
 
 2. **Editing generated files directly.** In this repo the generated, committed files are
-   the two `native-bridge.js` copies (see pitfall 1) and `ios/Package.swift`, which comes
+   the `native-bridge.js` and `display-features.js` copies (see pitfall 1) and `ios/Package.swift`, which comes
    from the root `Package.swift` via `npm run build:package-swift`. `cli/assets/*.tar.gz` is
    build output from `scripts/pack-cli-assets.mjs` and is gitignored. The files you may
    think of as "generated" — `capacitor.settings.gradle`, `app/capacitor.build.gradle`,
@@ -296,6 +305,11 @@ Ordered roughly by how often they actually happen.
    Forgetting the two registration lists is the single most common miss: the plugin
    builds, exports cleanly, and is simply absent at runtime.
 
+   If the plugin should support `plugins.<Name>.disabled` (as `CapacitorHttp`,
+   `CapacitorCookies` and `SystemBars` do), also add its name to `DISABLEABLE_PLUGINS`
+   in `Bridge.java` and to `isDisabled(_:)` in `CapacitorBridge.swift`, and document the
+   option in `cli/src/declarations.ts`.
+
 8. **Changing a built-in plugin's interface without regenerating docs.**
    `core/cookies.md`, `core/http.md` and `core/system-bars.md` are committed docgen
    output. Run `npm run docgen -w core` (or a full `npm run build -w core`) and commit them.
@@ -316,12 +330,20 @@ Ordered roughly by how often they actually happen.
     (see *Swift version and concurrency*). Reaching for any of them is a change of
     direction, not a cleanup.
 
-12. **Targeting the wrong branch.** A breaking change opened against the stable branch
-    will be sent back. See `CONTRIBUTING.md`.
+12. **Targeting the wrong branch.** A breaking change opened against `main` (the stable
+    branch) will be sent back to `next`, and a non-breaking fix opened against `next`
+    will be sent back to `main`. See `CONTRIBUTING.md`.
 
 13. **Adding comments nobody asked for.** Match the surrounding density. The existing
     comments in the bridge files explain *non-obvious constraints* (why a counter is
     randomised, why a notification is dropped rather than deferred) — that is the bar.
+
+14. **Forgetting `throw` on `WebPlugin.unimplemented()` / `unavailable()`.** Both
+    *return* a `CapacitorException`; they do not throw it. `throw this.unavailable(…)` is
+    the correct form. A bare `this.unavailable(…)` is a no-op and the web method resolves
+    successfully (`SystemBarsPluginWeb` still has this bug in `setStyle`, `setAnimation`,
+    `show` and `hide`; fixing it is breaking, so it waits for the next major. Do not copy
+    those methods; `getStyle` is the correct form).
 
 ---
 
@@ -332,7 +354,7 @@ Report actual results; never claim success unverified.
 | Changed | Run |
 | --- | --- |
 | `core/src/**` | `npm test -w core` + `npm run build -w core` |
-| `core/native-bridge.ts` | `npm run build:nativebridge`, then `npm test -w core` |
+| `core/native-bridge.ts`, `core/display-features.ts` | `npm run build:nativebridge`, then `npm test -w core` |
 | `cli/src/**` | `npm run build -w cli` + `npm test -w cli` |
 | `ios/**` | `npm run verify -w ios` (macOS + Xcode required) |
 | `Package.swift` | `npm run build:package-swift`, then commit `ios/Package.swift` |
