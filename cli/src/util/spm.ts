@@ -8,7 +8,7 @@ import { extract } from 'tar';
 import { getCordovaPlugins } from '../cordova';
 import type { Config } from '../definitions';
 import { fatal } from '../errors';
-import { getMajoriOSVersion } from '../ios/common';
+import { getiOSDeploymentTarget } from '../ios/common';
 import { logger } from '../log';
 import type { Plugin } from '../plugin';
 import { getPlatformElement, getPluginPlatform, getPluginType, PluginType } from '../plugin';
@@ -100,8 +100,13 @@ export async function removeCocoapodsFiles(config: Config): Promise<void> {
   await remove(xcworkspaceFile);
 }
 
+function formatIOSPlatformVersion(iosVersion: string): string {
+  const majorOnly = iosVersion.match(/^(\d+)(?:\.0+)*$/);
+  return majorOnly ? `.v${majorOnly[1]}` : `"${iosVersion}"`;
+}
+
 export async function generatePackageText(config: Config, plugins: Plugin[]): Promise<string> {
-  const iosVersion = getMajoriOSVersion(config);
+  const iosVersion = getiOSDeploymentTarget(config);
   const cordovaPlugins = await getCordovaPlugins(config, 'ios');
   const enableCordova = cordovaPlugins.length > 0 || config.app.forceCordova;
   const packageTraits = config.app.extConfig.experimental?.ios?.spm?.packageTraits ?? {};
@@ -116,7 +121,7 @@ import PackageDescription
 // DO NOT MODIFY THIS FILE - managed by Capacitor CLI commands
 let package = Package(
     name: "CapApp-SPM",
-    platforms: [.iOS(.v${iosVersion})],
+    platforms: [.iOS(${formatIOSPlatformVersion(iosVersion)})],
     products: [
         .library(
             name: "CapApp-SPM",
