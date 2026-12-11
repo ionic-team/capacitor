@@ -54,7 +54,8 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        decisionHandler(.grant)
+        // Judge the frame that asked, not the page: a cross-origin iframe gets the system prompt.
+        decisionHandler(isTrusted(frame.securityOrigin) ? .grant : .prompt)
     }
 
     open func webView(_ webView: WKWebView,
@@ -108,8 +109,9 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
         let toplevelNavigation = (navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == true)
 
         // Check if the url being navigated to is configured as an application url (whether local or remote)
-        let isApplicationNavigation = navURL.absoluteString.starts(with: bridge.config.serverURL.absoluteString) ||
-            navURL.absoluteString.starts(with: bridge.config.localURL.absoluteString)
+        // Parsed, not a string prefix, so apphost.example.evil.com and apphost.example@evil.com don't match.
+        let isApplicationNavigation = navURL.user == nil && navURL.password == nil &&
+            appURLs(scheme: navURL.scheme, host: navURL.host, port: navURL.port).contains { navURL.path.hasPrefix($0.path) }
 
         if !isApplicationNavigation, toplevelNavigation {
             // disallow and let the system handle it
@@ -190,6 +192,11 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
     // MARK: - WKScriptMessageHandler
 
     open func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, isTrusted(message.frameInfo.securityOrigin) else {
+            CAPLog.print("⚡️  Plugin execution is allowed in the app's main frame only")
+            return
+        }
+
         guard let bridge = bridge else {
             return
         }
@@ -252,6 +259,7 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
 
     open func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         guard let viewController = bridge?.viewController else {
+            completionHandler(false)
             return
         }
 
@@ -270,41 +278,43 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
 
     open func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
 
-        // Check if this is synchronous cookie or http call
-        do {
-            if let dataFromString = prompt.data(using: .utf8, allowLossyConversion: false) {
+        // Check if this is a synchronous cookie or config call (the 8.x JS also asks isEnabled and CapacitorHttp here)
+        if answersBridgePrompt(from: frame), let bridge = bridge, let dataFromString = prompt.data(using: .utf8, allowLossyConversion: false) {
+            do {
                 if let payload = try JSONSerialization.jsonObject(with: dataFromString, options: .fragmentsAllowed) as? [String: AnyObject] {
                     let type = payload["type"] as? String
+                    let cookiesEnabled = bridge.config.getPluginConfig("CapacitorCookies").isPatchEnabled()
 
-                    if type == "CapacitorCookies.get" {
-                        completionHandler(CapacitorCookieManager(bridge!.config).getCookies())
+                    if type == "CapacitorCookies.get", cookiesEnabled {
+                        completionHandler(CapacitorCookieManager(bridge.config).getCookies())
                         // Don't present prompt
                         return
-                    } else if type == "CapacitorCookies.set" {
+                    } else if type == "CapacitorCookies.set", cookiesEnabled {
                         // swiftlint:disable force_cast
                         let action = payload["action"] as! String
                         let domain = payload["domain"] as! String
-                        CapacitorCookieManager(bridge!.config).setCookie(domain, action)
+                        CapacitorCookieManager(bridge.config).setCookie(domain, action)
                         completionHandler("")
                         // swiftlint:enable force_cast
                         // Don't present prompt
                         return
                     } else if type == "CapacitorCookies.isEnabled" {
-                        completionHandler(String(bridge!.config.getPluginConfig("CapacitorCookies").isPatchEnabled()))
+                        completionHandler(String(cookiesEnabled))
                         // Don't present prompt
                         return
                     } else if type == "CapacitorHttp" {
-                        completionHandler(String(bridge!.config.getPluginConfig("CapacitorHttp").isPatchEnabled()))
+                        completionHandler(String(bridge.config.getPluginConfig("CapacitorHttp").isPatchEnabled()))
                         // Don't present prompt
                         return
                     }
                 }
+            } catch {
+                // Continue with regular prompt
             }
-        } catch {
-            // Continue with regular prompt
         }
 
         guard let viewController = bridge?.viewController else {
+            completionHandler(nil)
             return
         }
 
@@ -361,5 +371,43 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
         CAPLog.print("⚡️  URL: \(url)")
         CAPLog.print("⚡️  \(filename):\(line):\(col)")
         CAPLog.print("\n⚡️  See above for help with debugging blank-screen issues")
+    }
+}
+
+// MARK: - Trust
+
+extension WebViewDelegationHandler {
+    // The bridge only answers origins the app can load: its own (server.url and the local URL, port included) and,
+    // over https, the allowNavigation hosts, as the Android bridge listener does.
+    // shortcut: allowNavigation hosts still match on host only, without the port; exact matching is planned for Capacitor 10.
+    func isTrusted(_ origin: WKSecurityOrigin) -> Bool {
+        guard !origin.host.isEmpty, let config = bridge?.config else {
+            return false
+        }
+        let isAppOrigin = !appURLs(scheme: origin.protocol, host: origin.host, port: origin.port).isEmpty
+        return isAppOrigin || (origin.protocol.lowercased() == "https" && config.shouldAllowNavigation(to: origin.host))
+    }
+
+    // Only a trusted main frame; cookie reads and writes also need CapacitorCookies enabled.
+    func answersBridgePrompt(from frame: WKFrameInfo) -> Bool {
+        frame.isMainFrame && isTrusted(frame.securityOrigin)
+    }
+
+    // The port counts, as it did with the old prefix match; nil or 0 is the scheme's default port.
+    private func appURLs(scheme: String?, host: String?, port: Int?) -> [URL] {
+        guard let config = bridge?.config else {
+            return []
+        }
+        return [config.serverURL, config.localURL].filter {
+            $0.scheme?.lowercased() == scheme?.lowercased() && $0.host?.lowercased() == host?.lowercased() &&
+                Self.effectivePort($0.port, scheme: $0.scheme) == Self.effectivePort(port, scheme: scheme)
+        }
+    }
+
+    private static func effectivePort(_ port: Int?, scheme: String?) -> Int? {
+        if let port = port, port != 0 {
+            return port
+        }
+        return ["http": 80, "https": 443][scheme?.lowercased() ?? ""]
     }
 }
