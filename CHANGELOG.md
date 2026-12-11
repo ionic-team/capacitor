@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [8.3.10](https://github.com/ionic-team/capacitor/compare/8.3.9...8.3.10) (2026-12-11)
+
+### Bug Fixes
+
+- **cli:** bump tar to ^8.0.2 (8.3.x) ([#8793](https://github.com/ionic-team/capacitor/issues/8793)) ([eba3d9b](https://github.com/ionic-team/capacitor/commit/eba3d9b170dca8a408cbe34c59f395c5df27402b))
+
 ## [8.3.9](https://github.com/ionic-team/capacitor/compare/8.6.8...8.3.9) (2026-12-11)
 
 **Note:** Version bump only for package capacitor
