@@ -82,6 +82,7 @@
 		62FABD1A25AE5C01007B3814 /* Array+Capacitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62FABD1925AE5C01007B3814 /* Array+Capacitor.swift */; };
 		62FABD2325AE60BA007B3814 /* BridgedTypesTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 62FABD2225AE60BA007B3814 /* BridgedTypesTests.m */; };
 		62FABD2B25AE6182007B3814 /* BridgedTypesHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62FABD2A25AE6182007B3814 /* BridgedTypesHelper.swift */; };
+		743DC875B43067AF6DE12229 /* WebViewDelegationHandlerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF8F7F9E766F2A3CE7F7CDAF /* WebViewDelegationHandlerTests.swift */; };
 		952707712FD9DD2D0079E5D3 /* CAPSceneDelegateProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9527076F2FD9DD260079E5D3 /* CAPSceneDelegateProxy.swift */; };
 		957BD9402E78A4A50056874C /* SystemBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 957BD93E2E78A4A20056874C /* SystemBars.swift */; };
 		A327E6B628DB8B2900CA8B0A /* HttpRequestHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A327E6B228DB8B2800CA8B0A /* HttpRequestHandler.swift */; };
@@ -271,6 +272,7 @@
 		A7F7EDD4292BE8520015B73B /* CAPInstancePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CAPInstancePlugin.swift; sourceTree = "<group>"; };
 		AA01F00D0000000000000001 /* HttpInterceptorNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HttpInterceptorNavigationTests.swift; sourceTree = "<group>"; };
 		14D48723ACD4C0C5DE77E54C /* DisabledPluginTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DisabledPluginTests.swift; sourceTree = "<group>"; };
+		DF8F7F9E766F2A3CE7F7CDAF /* WebViewDelegationHandlerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebViewDelegationHandlerTests.swift; sourceTree = "<group>"; };
 		FAD145D3CDCCDC6C9C898BE0 /* FileProxyRouteTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FileProxyRouteTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -362,6 +364,7 @@
 				14D48723ACD4C0C5DE77E54C /* DisabledPluginTests.swift */,
 				840A22755FC5C3B41C4BA968 /* BasePathTraversalTests.swift */,
 				FAD145D3CDCCDC6C9C898BE0 /* FileProxyRouteTests.swift */,
+				DF8F7F9E766F2A3CE7F7CDAF /* WebViewDelegationHandlerTests.swift */,
 			);
 			path = CapacitorTests;
 			sourceTree = "<group>";
@@ -794,6 +797,7 @@
 				6263686025F6EC0100576C1C /* PluginCallAccessorTests.m in Sources */,
 				02B647E436C35EE9939A9BCE /* BasePathTraversalTests.swift in Sources */,
 				4479F6629B6E2C8C3D075E82 /* FileProxyRouteTests.swift in Sources */,
+				743DC875B43067AF6DE12229 /* WebViewDelegationHandlerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
