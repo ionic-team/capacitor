@@ -290,7 +290,7 @@ export async function logCordovaManualSteps(cordovaPlugins: Plugin[], config: Co
   });
 }
 
-export async function logiOSPlist(configElement: any, config: Config, plugin: Plugin) {
+export async function logiOSPlist(configElement: any, config: Config, plugin: Plugin): Promise<void> {
   let plistPath = resolve(config.ios.nativeTargetDirAbs, 'Info.plist');
   if (config.app.extConfig.ios?.scheme) {
     plistPath = resolve(config.ios.nativeProjectDirAbs, `${config.app.extConfig.ios?.scheme}-Info.plist`);
