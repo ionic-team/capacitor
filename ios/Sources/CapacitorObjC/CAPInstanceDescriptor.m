@@ -50,6 +50,7 @@ NSString* const CAPInstanceDescriptorDefaultHostname = @"localhost";
     _handleApplicationNotifications = YES;
     _isWebDebuggable = NO;
     _hasInitialFocus = YES;
+    _displayFeaturesPolyfillEnabled = YES;
     _contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _appLocation = location;
     _limitsNavigationsToAppBoundDomains = FALSE;

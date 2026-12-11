@@ -118,6 +118,7 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
     private var cordovaIsPresent = false
     private var injectMiscFiles: [String] = []
     private var canInjectJS: Bool = true
+    private var displayFeatures: DisplayFeatures?
 
     // Background dispatch queue for plugin calls
     open private(set) var dispatchQueue = DispatchQueue(label: "bridge")
@@ -171,6 +172,11 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         self.webViewDelegationHandler.bridge = self
         self.webViewAssetHandler.setConfiguration(configuration)
 
+        if configuration.displayFeaturesPolyfillEnabled, let webView, let polyfill = JSExport.displayFeaturesJS() {
+            displayFeatures = DisplayFeatures(webView: webView,
+                                              userContentController: webViewDelegationHandler.contentController,
+                                              polyfill: polyfill)
+        }
         exportCoreJS(localUrl: configuration.localURL.absoluteString)
         registerPlugins()
         setupListeners()
@@ -507,6 +513,15 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         }
     }
 
+    // callbackId, pluginId and methodName come from the web page, so they go in as JSON strings and can't close the literal.
+    static func jsStringLiteral(_ value: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed),
+              let literal = String(data: data, encoding: .utf8) else {
+            return "''"
+        }
+        return literal
+    }
+
     /**
      Send a successful result to the JavaScript layer.
      */
@@ -517,9 +532,9 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         DispatchQueue.main.async {
             self.webView?.evaluateJavaScript("""
              window.Capacitor.fromNative({
-             callbackId: '\(result.callbackID)',
-             pluginId: '\(result.pluginID)',
-             methodName: '\(result.methodName)',
+             callbackId: \(Self.jsStringLiteral(result.callbackID)),
+             pluginId: \(Self.jsStringLiteral(result.pluginID)),
+             methodName: \(Self.jsStringLiteral(result.methodName)),
              save: \(save),
              success: true,
              data: \(resultJson)
@@ -537,7 +552,7 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
      */
     func toJsError(error: JSResultProtocol) {
         DispatchQueue.main.async {
-            self.webView?.evaluateJavaScript("window.Capacitor.fromNative({ callbackId: '\(error.callbackID)', pluginId: '\(error.pluginID)', methodName: '\(error.methodName)', success: false, error: \(error.jsonPayload())})") { (_, error) in
+            self.webView?.evaluateJavaScript("window.Capacitor.fromNative({ callbackId: \(Self.jsStringLiteral(error.callbackID)), pluginId: \(Self.jsStringLiteral(error.pluginID)), methodName: \(Self.jsStringLiteral(error.methodName)), success: false, error: \(error.jsonPayload())})") { (_, error) in
                 if let error = error {
                     CAPLog.print(error)
                 }
