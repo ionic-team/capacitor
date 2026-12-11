@@ -39,6 +39,19 @@ internal class JSExport {
         }
     }
 
+    static func displayFeaturesJS() -> String? {
+        #if SWIFT_PACKAGE
+        let jsUrl = Bundle.module.url(forResource: "display-features", withExtension: "js", subdirectory: "assets")
+        #else
+        let jsUrl = Bundle(for: Self.self).url(forResource: "display-features", withExtension: "js")
+        #endif
+        guard let jsUrl, let source = try? String(contentsOf: jsUrl, encoding: .utf8) else {
+            CAPLog.print("ERROR: Unable to read display-features.js. Display Features polyfill will not be installed.")
+            return nil
+        }
+        return source
+    }
+
     static func exportMiscFileJS(paths: [String], userContentController: WKUserContentController) {
         for path in paths {
             if let miscJSFilePath = Bundle.main.url(forResource: "public/\(path.replacingOccurrences(of: ".js", with: ""))", withExtension: "js") {

@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.view.View;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.ValueCallback;
@@ -103,6 +104,7 @@ public class Bridge {
     // A reference to the containing Fragment if used
     private final Fragment fragment;
     private WebViewLocalServer localServer;
+    private DisplayFeatures displayFeatures;
     private String localUrl;
     private String appUrl;
     private String appUrlConfig;
@@ -113,6 +115,7 @@ public class Bridge {
     private Boolean canInjectJS = true;
     // A reference to the main WebView for the app
     private final WebView webView;
+    private volatile boolean webViewDestroyed = false;
     private BridgeWebViewClient webViewClient;
     private App app;
 
@@ -224,8 +227,11 @@ public class Bridge {
 
         // Start the local web server
         JSInjector injector = getJSInjector();
+        String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
+        if (config.isDisplayFeaturesPolyfillEnabled()) {
+            installDisplayFeatures(allowedOrigin);
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
             try {
                 WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), Collections.singleton(allowedOrigin));
                 injector = null;
@@ -968,6 +974,20 @@ public class Bridge {
         return null;
     }
 
+    private void installDisplayFeatures(String allowedOrigin) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try {
+                String script = JSExport.getDisplayFeaturesJS(context);
+                WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton(allowedOrigin));
+                displayFeatures = new DisplayFeatures(context, webView);
+            } catch (JSExportException | IllegalArgumentException ex) {
+                Logger.error("Unable to install the Display Features polyfill", ex);
+            }
+        } else {
+            Logger.warn("Display Features polyfill not installed: this WebView does not support document start scripts");
+        }
+    }
+
     /**
      * Inject JavaScript from an external file before the WebView loads.
      * @param path relative to public folder
@@ -1245,6 +1265,9 @@ public class Bridge {
      * Handle onStart lifecycle event and notify the plugins
      */
     public void onStart() {
+        if (displayFeatures != null) {
+            displayFeatures.start();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStart();
         }
@@ -1272,6 +1295,9 @@ public class Bridge {
      * Handle onStop lifecycle event and notify the plugins
      */
     public void onStop() {
+        if (displayFeatures != null) {
+            displayFeatures.stop();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStop();
         }
@@ -1286,12 +1312,48 @@ public class Bridge {
         }
 
         handlerThread.quitSafely();
+
+        destroyWebViewWhenDetached();
     }
 
     /**
      * Handle onDetachedFromWindow lifecycle event
      */
     public void onDetachedFromWindow() {
+        destroyWebView();
+    }
+
+    /**
+     * The host activity's onDetachedFromWindow does not always follow its onDestroy: not when the
+     * activity is destroyed before its window was added, nor when a recreated activity takes the
+     * window over. A WebView can't be destroyed while it is still attached, so destroy it now if it
+     * is in no window, or once it leaves the window. Otherwise its page keeps running.
+     */
+    private void destroyWebViewWhenDetached() {
+        if (!webView.isAttachedToWindow()) {
+            destroyWebView();
+            return;
+        }
+
+        webView.addOnAttachStateChangeListener(
+            new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(@NonNull View view) {}
+
+                @Override
+                public void onViewDetachedFromWindow(@NonNull View view) {
+                    view.removeOnAttachStateChangeListener(this);
+                    destroyWebView();
+                }
+            }
+        );
+    }
+
+    private void destroyWebView() {
+        if (webViewDestroyed) {
+            return;
+        }
+        webViewDestroyed = true;
         webView.removeAllViews();
         webView.destroy();
     }

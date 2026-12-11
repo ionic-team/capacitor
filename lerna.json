@@ -11,6 +11,6 @@
       "tagVersionPrefix": ""
     }
   },
-  "version": "9.1.0",
+  "version": "9.1.1",
   "$schema": "node_modules/lerna/schemas/lerna-schema.json"
 }
