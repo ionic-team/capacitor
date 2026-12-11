@@ -95,13 +95,11 @@ open class WebViewAssetHandler: NSObject, WKURLSchemeHandler {
                         data = try Data(contentsOf: fileUrl)
                     }
                 }
-                let urlResponse = URLResponse(url: localUrl, mimeType: mimeType, expectedContentLength: data.count, textEncodingName: nil)
-                let httpResponse = HTTPURLResponse(url: localUrl, statusCode: 200, httpVersion: nil, headerFields: headers)
-                if isMediaExtension(pathExtension: url.pathExtension) {
-                    urlSchemeTask.didReceive(urlResponse)
-                } else {
-                    urlSchemeTask.didReceive(httpResponse!)
-                }
+                // Always an HTTPURLResponse: WebKit reports any other response as status 0, so `fetch`
+                // would see `ok === false`. Media loads without a Range header need the length.
+                headers["Content-Length"] = String(data.count)
+                let response = HTTPURLResponse(url: localUrl, statusCode: 200, httpVersion: nil, headerFields: headers)
+                urlSchemeTask.didReceive(response!)
             }
             urlSchemeTask.didReceive(data)
         } catch let error as NSError {
