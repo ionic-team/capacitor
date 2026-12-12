@@ -23,7 +23,7 @@ Pod::Spec.new do |s|
   # SPM-only shim; CocoaPods generates the real Capacitor-Swift.h for the mixed-language module.
   s.exclude_files = ["#{prefix}Sources/CapacitorObjCShims/include/Capacitor/Capacitor-Swift.h"]
   s.module_map = "#{prefix}Sources/CapacitorObjCShims/Capacitor.modulemap"
-  s.resources = ["#{prefix}Sources/Capacitor/assets/native-bridge.js"]
+  s.resources = ["#{prefix}Sources/Capacitor/assets/native-bridge.js", "#{prefix}Sources/Capacitor/assets/display-features.js"]
   s.resource_bundles = { 'Capacitor' => ["#{prefix}Sources/Capacitor/PrivacyInfo.xcprivacy"] }
   s.swift_version = '5.7'
 end
