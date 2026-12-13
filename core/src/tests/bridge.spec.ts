@@ -114,6 +114,55 @@ describe('bridge', () => {
     });
   });
 
+  describe('HTTP patch', () => {
+    let originalFetch: typeof window.fetch;
+    let originalXHR: typeof window.XMLHttpRequest;
+    const stubFetch = jest.fn();
+
+    beforeEach(() => {
+      originalFetch = window.fetch;
+      originalXHR = window.XMLHttpRequest;
+      window.fetch = stubFetch;
+    });
+
+    afterEach(() => {
+      window.fetch = originalFetch;
+      window.XMLHttpRequest = originalXHR;
+    });
+
+    it('android patches fetch when CapacitorNativeConfig.httpEnabled is true without CapacitorHttpAndroidInterface', () => {
+      win.androidBridge = { postMessage: jest.fn() };
+      win.CapacitorNativeConfig = { cookiesEnabled: false, httpEnabled: true };
+      initBridge(win);
+      expect(window.fetch).not.toBe(stubFetch);
+      expect(win.CapacitorWebFetch).toBe(stubFetch);
+    });
+
+    it('android does not patch fetch when CapacitorNativeConfig.httpEnabled is false', () => {
+      win.androidBridge = { postMessage: jest.fn() };
+      win.CapacitorNativeConfig = { cookiesEnabled: false, httpEnabled: false };
+      win.CapacitorHttpAndroidInterface = { isEnabled: jest.fn(() => true) };
+      initBridge(win);
+      expect(window.fetch).toBe(stubFetch);
+      expect(win.CapacitorHttpAndroidInterface.isEnabled).not.toHaveBeenCalled();
+    });
+
+    it('ios patches fetch when CapacitorNativeConfig.httpEnabled is true', () => {
+      win.webkit = { messageHandlers: { bridge: { postMessage: jest.fn() } } };
+      win.CapacitorNativeConfig = { httpEnabled: true };
+      initBridge(win);
+      expect(window.fetch).not.toBe(stubFetch);
+      expect(win.CapacitorWebFetch).toBe(stubFetch);
+    });
+
+    it.each([{ httpEnabled: false }, undefined])('ios does not patch fetch with CapacitorNativeConfig=%j', (config) => {
+      win.webkit = { messageHandlers: { bridge: { postMessage: jest.fn() } } };
+      win.CapacitorNativeConfig = config;
+      initBridge(win);
+      expect(window.fetch).toBe(stubFetch);
+    });
+  });
+
   const mockAndroidPluginResult = (pluginResult: PluginResult) => {
     win.androidBridge = {
       postMessage: (m) => {

@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [9.2.0](https://github.com/ionic-team/capacitor/compare/9.1.1...9.2.0) (2026-12-11)
+
+### Features
+
+- adding Display Features polyfill ([#8775](https://github.com/ionic-team/capacitor/issues/8775)) ([b24a393](https://github.com/ionic-team/capacitor/commit/b24a3931d5cbcd8f87a2fcff97328246bc1155be))
+- **SystemBars:** add `getStyle` and statusTap listener functionality ([#8732](https://github.com/ionic-team/capacitor/issues/8732)) ([829219b](https://github.com/ionic-team/capacitor/commit/829219b2bc49e3a14bf2e717cf81493b06054c27))
+
+## [9.1.1](https://github.com/ionic-team/capacitor/compare/9.1.0...9.1.1) (2026-12-07)
+
+**Note:** Version bump only for package @capacitor/ios
+
+# [9.1.0](https://github.com/ionic-team/capacitor/compare/9.0.0...9.1.0) (2026-12-04)
+
+### Bug Fixes
+
+- **android:** read CapacitorHttp enabled state from injected native config ([#8745](https://github.com/ionic-team/capacitor/issues/8745)) ([629327a](https://github.com/ionic-team/capacitor/commit/629327a283ece5f1363604a9802444c9ced19ec5))
+
+### Features
+
+- add disabled option to CapacitorHttp, CapacitorCookies and SystemBars ([#8615](https://github.com/ionic-team/capacitor/issues/8615)) ([49187a8](https://github.com/ionic-team/capacitor/commit/49187a8248c3ebdf25251f89fa52122252240fec))
+
 # [9.0.0](https://github.com/ionic-team/capacitor/compare/9.0.0-rc.1...9.0.0) (2026-11-30)
 
 ### Bug Fixes
