@@ -172,7 +172,9 @@ let package = Package(
     await generateCordovaPackageFile(plugin, config);
 
     const content = await readFile(join(rootPath, 'Package.swift'), 'utf-8');
-    expect(content).toContain('.package(name: "capacitor-ios", path: "../@capacitor/ios")');
+    expect(content).toContain(
+      '.package(name: "capacitor-ios", path: "../../ios/App/CapApp-SPM/symlinks/capacitor-ios")',
+    );
     expect(content).toContain('.product(name: "Cordova", package: "capacitor-ios")');
     expect(content).not.toContain('cordova-ios');
     expect(content).not.toContain('github.com');
@@ -191,7 +193,7 @@ let package = Package(
     await updateIOS(await loadAppConfig(tmpDir.path), false);
 
     const content = await readFile(manifests.app, 'utf-8');
-    expect(content).toContain('.package(name: "capacitor-ios", path: "../../../../../node_modules/@capacitor/ios")');
+    expect(content).toContain('.package(name: "capacitor-ios", path: "../capacitor-ios")');
   });
 
   it('leaves a plugin that already declares a target at or above the Capacitor minimum alone', async () => {

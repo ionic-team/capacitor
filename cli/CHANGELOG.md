@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [9.2.0](https://github.com/ionic-team/capacitor/compare/9.1.1...9.2.0) (2026-12-11)
+
+### Bug Fixes
+
+- **cli:** bump tar to ^8.0.2 ([#8782](https://github.com/ionic-team/capacitor/issues/8782)) ([a1a40eb](https://github.com/ionic-team/capacitor/commit/a1a40ebba2d9ac0b22d4a926a2bb79324906c4e8))
+
+### Features
+
+- adding Display Features polyfill ([#8775](https://github.com/ionic-team/capacitor/issues/8775)) ([b24a393](https://github.com/ionic-team/capacitor/commit/b24a3931d5cbcd8f87a2fcff97328246bc1155be))
+
+## [9.1.1](https://github.com/ionic-team/capacitor/compare/9.1.0...9.1.1) (2026-12-07)
+
+### Bug Fixes
+
+- **cli:** give the Capacitor SPM dependency a capacitor-ios identity ([#8781](https://github.com/ionic-team/capacitor/issues/8781)) ([e203f09](https://github.com/ionic-team/capacitor/commit/e203f093908388b5fbf04f2de19566f5fa70cfec))
+
 # [9.1.0](https://github.com/ionic-team/capacitor/compare/9.0.0...9.1.0) (2026-12-04)
 
 ### Bug Fixes
