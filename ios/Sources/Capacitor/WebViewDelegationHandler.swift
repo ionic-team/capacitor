@@ -43,9 +43,9 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
     // The force unwrap is part of the protocol declaration, so we should keep it.
     // swiftlint:disable:next implicitly_unwrapped_optional
     open func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        NotificationCenter.default.post(name: .capacitorWebViewNavigationStarted, object: webView)
         // Reset the bridge on each navigation
         bridge?.reset()
+        NotificationCenter.default.post(name: .capacitorWebViewNavigationStarted, object: webView)
     }
 
     open func webView(
@@ -168,9 +168,9 @@ open class WebViewDelegationHandler: NSObject, WKNavigationDelegate, WKUIDelegat
     }
 
     open func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        NotificationCenter.default.post(name: .capacitorWebViewTerminated, object: webView)
         CAPLog.print("⚡️  WebView process terminated")
         bridge?.reset()
+        NotificationCenter.default.post(name: .capacitorWebViewTerminated, object: webView)
         webView.reload()
     }
 
