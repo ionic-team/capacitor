@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [9.2.0](https://github.com/ionic-team/capacitor/compare/9.1.1...9.2.0) (2026-12-11)
+
+### Bug Fixes
+
+- **android:** destroy the WebView when BridgeActivity is destroyed ([#8783](https://github.com/ionic-team/capacitor/issues/8783)) ([fe39164](https://github.com/ionic-team/capacitor/commit/fe39164a0053e761b8a061458f02d8d2a19f76c1))
+- **cli:** bump tar to ^8.0.2 ([#8782](https://github.com/ionic-team/capacitor/issues/8782)) ([a1a40eb](https://github.com/ionic-team/capacitor/commit/a1a40ebba2d9ac0b22d4a926a2bb79324906c4e8))
+- **SystemBars:** round up safe area insets instead of truncating them ([#8767](https://github.com/ionic-team/capacitor/issues/8767)) ([287d140](https://github.com/ionic-team/capacitor/commit/287d140e4c95eda549afa0d3f5ef90b82af5b9d4))
+
+### Features
+
+- adding Display Features polyfill ([#8775](https://github.com/ionic-team/capacitor/issues/8775)) ([b24a393](https://github.com/ionic-team/capacitor/commit/b24a3931d5cbcd8f87a2fcff97328246bc1155be))
+- **SystemBars:** add `getStyle` and statusTap listener functionality ([#8732](https://github.com/ionic-team/capacitor/issues/8732)) ([829219b](https://github.com/ionic-team/capacitor/commit/829219b2bc49e3a14bf2e717cf81493b06054c27))
+
 ## [9.1.1](https://github.com/ionic-team/capacitor/compare/9.1.0...9.1.1) (2026-12-07)
 
 ### Bug Fixes
