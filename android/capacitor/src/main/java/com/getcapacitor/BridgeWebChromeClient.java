@@ -331,29 +331,43 @@ public class BridgeWebChromeClient extends WebChromeClient {
     }
 
     @SuppressLint("QueryPermissionsNeeded")
-    private boolean showImageCapturePicker(final ValueCallback<Uri[]> filePathCallback) {
-        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+    boolean showImageCapturePicker(final ValueCallback<Uri[]> filePathCallback) {
+        Intent takePictureIntent = createImageCaptureIntent();
         if (takePictureIntent.resolveActivity(bridge.getActivity().getPackageManager()) == null) {
             return false;
         }
 
+        File photoFile = null;
         final Uri imageFileUri;
         try {
-            imageFileUri = createImageFileUri();
+            Activity activity = bridge.getActivity();
+            photoFile = createImageFile(activity);
+            imageFileUri = getUriForImageFile(activity, photoFile);
         } catch (Exception ex) {
+            deleteImageFile(photoFile);
             Logger.error("Unable to create temporary media capture file: " + ex.getMessage());
             return false;
         }
+        final File capturedFile = photoFile;
         takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, imageFileUri);
         takePictureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         activityListener = (activityResult) -> {
             Uri[] result = null;
             if (activityResult.getResultCode() == Activity.RESULT_OK) {
                 result = new Uri[] { imageFileUri };
+            } else {
+                deleteImageFile(capturedFile);
             }
             filePathCallback.onReceiveValue(result);
         };
-        activityLauncher.launch(takePictureIntent);
+        try {
+            activityLauncher.launch(takePictureIntent);
+        } catch (Exception ex) {
+            deleteImageFile(capturedFile);
+            activityListener = null;
+            Logger.error("Unable to launch image capture intent: " + ex.getMessage());
+            return false;
+        }
 
         return true;
     }
@@ -456,18 +470,26 @@ public class BridgeWebChromeClient extends WebChromeClient {
         return !(msg.contains("%cresult %c") || msg.contains("%cnative %c") || msg.equalsIgnoreCase("console.groupEnd"));
     }
 
-    private Uri createImageFileUri() throws IOException {
-        Activity activity = bridge.getActivity();
-        File photoFile = createImageFile(activity);
+    Intent createImageCaptureIntent() {
+        return new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+    }
+
+    Uri getUriForImageFile(Activity activity, File photoFile) {
         return FileProvider.getUriForFile(activity, bridge.getContext().getPackageName() + ".fileprovider", photoFile);
     }
 
-    private File createImageFile(Activity activity) throws IOException {
+    File createImageFile(Activity activity) throws IOException {
         // Create an image file name
         String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
         String imageFileName = "JPEG_" + timeStamp + "_";
         File storageDir = activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
 
         return File.createTempFile(imageFileName, ".jpg", storageDir);
+    }
+
+    private void deleteImageFile(File file) {
+        if (file != null && file.exists() && !file.delete()) {
+            Logger.warn(Logger.tags("FileChooser"), "Unable to delete temporary media capture file: " + file.getAbsolutePath());
+        }
     }
 }
