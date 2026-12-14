@@ -13,10 +13,18 @@ function walkDirectory(dirPath: string) {
     } else {
       const mapFile = join(dirPath, `${file}.map`);
       if ((extname(file) === '.js' || extname(file) === '.css') && existsSync(mapFile)) {
-        const bufMap = readFileSync(mapFile).toString('base64');
         const bufFile = readFileSync(targetFile, 'utf8');
+        // `app.js.map` and `./app.js.map` both point at the map next to the file
+        const reference = [`sourceMappingURL=${file}.map`, `sourceMappingURL=./${file}.map`].find((ref) =>
+          bufFile.includes(ref),
+        );
+        if (!reference) {
+          // nothing to inline it into, so keep the map rather than lose it
+          return;
+        }
+        const bufMap = readFileSync(mapFile).toString('base64');
         const result = bufFile.replace(
-          `sourceMappingURL=${file}.map`,
+          reference,
           'sourceMappingURL=data:application/json;charset=utf-8;base64,' + bufMap,
         );
         writeFileSync(targetFile, result);
