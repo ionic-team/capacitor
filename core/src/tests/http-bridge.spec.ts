@@ -2,6 +2,8 @@
  * @jest-environment jsdom
  */
 
+import { ReadableStream as NodeReadableStream } from 'stream/web';
+
 import { initBridge } from '../../native-bridge';
 import type { CapacitorInstance, WindowCapacitor } from '../definitions-internal';
 import { createCapacitor } from '../runtime';
@@ -186,5 +188,55 @@ describe('CapacitorHttp binary request body bridge', () => {
     expect(req.options.dataType).toBe('file');
     expect(req.options.data).toBe(sampleBase64);
     expect(req.options.headers['Content-Type']).toBe('application/octet-stream');
+  });
+
+  it('encodes bodies larger than one base64 chunk without corrupting chunk boundaries', async () => {
+    // uint8ArrayToBase64 converts in 0x8000-byte chunks, so cross that boundary more than once.
+    const large = new Uint8Array(0x8000 * 2 + 5);
+    for (let i = 0; i < large.length; i++) {
+      large[i] = (i * 7) % 256;
+    }
+
+    await window.fetch('https://example.com/large', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: large,
+    });
+
+    const req = capturedCalls.find((c) => c.pluginId === 'CapacitorHttp');
+    expect(req).toBeDefined();
+    expect(req.options.dataType).toBe('file');
+    expect(req.options.data).toBe(Buffer.from(large).toString('base64'));
+  });
+
+  it('encodes ReadableStream fetch bodies as base64 with file dataType', async () => {
+    // jsdom does not expose ReadableStream, so borrow Node's for the duration of this test.
+    const originalReadableStream = (globalThis as any).ReadableStream;
+    (globalThis as any).ReadableStream = NodeReadableStream;
+
+    try {
+      // Split mid-sequence and include non-UTF-8 bytes to prove chunks are joined as raw bytes.
+      const stream = new NodeReadableStream({
+        start(controller) {
+          controller.enqueue(sampleBytes.slice(0, 3));
+          controller.enqueue(sampleBytes.slice(3));
+          controller.close();
+        },
+      });
+
+      await window.fetch('https://example.com/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: stream as any,
+      });
+
+      const req = capturedCalls.find((c) => c.pluginId === 'CapacitorHttp');
+      expect(req).toBeDefined();
+      expect(req.options.dataType).toBe('file');
+      expect(req.options.data).toBe(sampleBase64);
+      expect(req.options.headers['Content-Type']).toBe('application/octet-stream');
+    } finally {
+      (globalThis as any).ReadableStream = originalReadableStream;
+    }
   });
 });
