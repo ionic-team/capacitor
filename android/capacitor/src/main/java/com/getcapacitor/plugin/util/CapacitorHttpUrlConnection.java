@@ -196,7 +196,14 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
 
         if (contentType == null || contentType.isEmpty()) return;
 
-        if (contentType.contains("application/json")) {
+        if (bodyType != null && bodyType.equals("file")) {
+            try (DataOutputStream os = new DataOutputStream(connection.getOutputStream())) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    os.write(Base64.getDecoder().decode(body.toString()));
+                }
+                os.flush();
+            }
+        } else if (contentType.contains("application/json")) {
             JSArray jsArray = null;
             if (body != null) {
                 dataString = body.toString();
@@ -209,13 +216,6 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
                 dataString = call.getString("data");
             }
             this.writeRequestBody(dataString != null ? dataString : "");
-        } else if (bodyType != null && bodyType.equals("file")) {
-            try (DataOutputStream os = new DataOutputStream(connection.getOutputStream())) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    os.write(Base64.getDecoder().decode(body.toString()));
-                }
-                os.flush();
-            }
         } else if (contentType.contains("application/x-www-form-urlencoded")) {
             try {
                 JSObject obj = body.toJSObject();
