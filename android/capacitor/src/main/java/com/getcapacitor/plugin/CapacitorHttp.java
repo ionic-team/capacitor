@@ -87,6 +87,11 @@ public class CapacitorHttp extends Plugin {
         return pluginConfig.getBoolean("enabled", false);
     }
 
+    @JavascriptInterface
+    public void abortRequest(String id) {
+        getBridge().getLocalServer().abortHttpRequest(id);
+    }
+
     @PluginMethod
     public void request(final PluginCall call) {
         this.http(call, null);

@@ -129,17 +129,31 @@ var nativeBridge = (function (exports) {
     };
     const CAPACITOR_HTTP_INTERCEPTOR = '/_capacitor_http_interceptor_';
     const CAPACITOR_HTTP_INTERCEPTOR_URL_PARAM = 'u';
+    const CAPACITOR_HTTP_INTERCEPTOR_ID_PARAM = 'id';
     // TODO: export as Cap function
     const isRelativeOrProxyUrl = (url) => !url || !(url.startsWith('http:') || url.startsWith('https:')) || url.indexOf(CAPACITOR_HTTP_INTERCEPTOR) > -1;
     // TODO: export as Cap function
-    const createProxyUrl = (url, win) => {
+    const createProxyUrl = (url, win, requestId) => {
         var _a, _b;
         if (isRelativeOrProxyUrl(url))
             return url;
         const bridgeUrl = new URL((_b = (_a = win.Capacitor) === null || _a === void 0 ? void 0 : _a.getServerUrl()) !== null && _b !== void 0 ? _b : '');
         bridgeUrl.pathname = CAPACITOR_HTTP_INTERCEPTOR;
         bridgeUrl.searchParams.append(CAPACITOR_HTTP_INTERCEPTOR_URL_PARAM, url);
+        if (requestId !== undefined) {
+            bridgeUrl.searchParams.append(CAPACITOR_HTTP_INTERCEPTOR_ID_PARAM, requestId);
+        }
         return bridgeUrl.toString();
+    };
+    // Android's web view gives native no stop callback for an intercepted request, so the page tells native which proxied
+    // request to disconnect. Returns undefined where native can't abort (iOS, an older native layer) or the url isn't proxied.
+    const createProxyRequestId = (url, win) => {
+        var _a;
+        return win.androidBridge &&
+            typeof ((_a = win.CapacitorHttpAndroidInterface) === null || _a === void 0 ? void 0 : _a.abortRequest) === 'function' &&
+            !isRelativeOrProxyUrl(url)
+            ? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+            : undefined;
     };
     const initBridge = (w) => {
         const getPlatformId = (win) => {
@@ -440,6 +454,7 @@ var nativeBridge = (function (exports) {
                 if (doPatchHttp) {
                     // fetch patch
                     window.fetch = async (resource, options) => {
+                        var _a;
                         const headers = new Headers(options === null || options === void 0 ? void 0 : options.headers);
                         const contentType = headers.get('Content-Type') || headers.get('content-type');
                         if ((options === null || options === void 0 ? void 0 : options.body) instanceof FormData &&
@@ -469,16 +484,27 @@ var nativeBridge = (function (exports) {
                                     options.headers = headers;
                                 }
                             }
-                            if (typeof resource === 'string') {
-                                return await win.CapacitorWebFetch(createProxyUrl(resource, win), options);
+                            const requestId = createProxyRequestId(request.url, win);
+                            const signal = (_a = options === null || options === void 0 ? void 0 : options.signal) !== null && _a !== void 0 ? _a : (resource instanceof Request ? resource.signal : undefined);
+                            const abortNative = () => win.CapacitorHttpAndroidInterface.abortRequest(requestId);
+                            if (requestId !== undefined) {
+                                signal === null || signal === void 0 ? void 0 : signal.addEventListener('abort', abortNative, { once: true });
                             }
-                            else if (resource instanceof URL) {
-                                const modifiedURL = new URL(createProxyUrl(resource.toString(), win));
-                                return await win.CapacitorWebFetch(modifiedURL, options);
+                            try {
+                                if (typeof resource === 'string') {
+                                    return await win.CapacitorWebFetch(createProxyUrl(resource, win, requestId), options);
+                                }
+                                else if (resource instanceof URL) {
+                                    const modifiedURL = new URL(createProxyUrl(resource.toString(), win, requestId));
+                                    return await win.CapacitorWebFetch(modifiedURL, options);
+                                }
+                                else if (resource instanceof Request) {
+                                    const modifiedRequest = new Request(createProxyUrl(resource.url, win, requestId), resource);
+                                    return await win.CapacitorWebFetch(modifiedRequest, options);
+                                }
                             }
-                            else if (resource instanceof Request) {
-                                const modifiedRequest = new Request(createProxyUrl(resource.url, win), resource);
-                                return await win.CapacitorWebFetch(modifiedRequest, options);
+                            finally {
+                                signal === null || signal === void 0 ? void 0 : signal.removeEventListener('abort', abortNative);
                             }
                         }
                         const tag = `CapacitorHttp fetch ${Date.now()} ${resource}`;
@@ -546,8 +572,24 @@ var nativeBridge = (function (exports) {
                         });
                         const prototype = win.CapacitorWebXMLHttpRequest.prototype;
                         const isProgressEventAvailable = () => typeof ProgressEvent !== 'undefined' && ProgressEvent.prototype instanceof Event;
+                        // Native only needs telling about a proxied request that was sent and has not got its headers yet.
+                        const abortProxyRequest = (target) => {
+                            if (target._proxySent) {
+                                target._proxySent = false;
+                                win.CapacitorHttpAndroidInterface.abortRequest(target._proxyRequestId);
+                            }
+                        };
+                        if (win.androidBridge) {
+                            xhr.addEventListener('timeout', () => abortProxyRequest(xhr));
+                            // Once headers arrive, native has handed the response to the WebView and has nothing to abort.
+                            xhr.addEventListener('readystatechange', () => {
+                                if (xhr.readyState === 2)
+                                    xhr._proxySent = false;
+                            });
+                        }
                         // XHR patch abort
                         prototype.abort = function () {
+                            abortProxyRequest(this);
                             if (isRelativeOrProxyUrl(this._url)) {
                                 return win.CapacitorWebXMLHttpRequest.abort.call(this);
                             }
@@ -561,6 +603,8 @@ var nativeBridge = (function (exports) {
                         prototype.open = function (method, url) {
                             this._method = method.toLocaleUpperCase();
                             this._url = url;
+                            abortProxyRequest(this);
+                            this._proxyRequestId = undefined;
                             if (!this._method ||
                                 this._method === 'GET' ||
                                 this._method === 'HEAD' ||
@@ -569,7 +613,8 @@ var nativeBridge = (function (exports) {
                                 if (isRelativeOrProxyUrl(url)) {
                                     return win.CapacitorWebXMLHttpRequest.open.call(this, method, url);
                                 }
-                                this._url = createProxyUrl(this._url, win);
+                                this._proxyRequestId = createProxyRequestId(this._url, win);
+                                this._url = createProxyUrl(this._url, win, this._proxyRequestId);
                                 return win.CapacitorWebXMLHttpRequest.open.call(this, method, this._url);
                             }
                             Object.defineProperties(this, {
@@ -608,6 +653,9 @@ var nativeBridge = (function (exports) {
                         // XHR patch send
                         prototype.send = function (body) {
                             if (isRelativeOrProxyUrl(this._url)) {
+                                if (this._proxyRequestId !== undefined) {
+                                    this._proxySent = true;
+                                }
                                 return win.CapacitorWebXMLHttpRequest.send.call(this, body);
                             }
                             const tag = `CapacitorHttp XMLHttpRequest ${Date.now()} ${this._url}`;
