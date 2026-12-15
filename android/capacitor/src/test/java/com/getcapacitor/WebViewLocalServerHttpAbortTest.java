@@ -35,10 +35,7 @@ import org.junit.Test;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
-/**
- * Verifies that {@link WebViewLocalServer#abortHttpRequest} disconnects a CapacitorHttp proxy request that is still
- * waiting for response headers, using a local socket that accepts a connection and never answers.
- */
+// The target is a local socket that accepts a connection and never answers.
 public class WebViewLocalServerHttpAbortTest {
 
     private static final String HTTP_PATH = Bridge.CAPACITOR_HTTP_INTERCEPTOR_START;
@@ -102,10 +99,7 @@ public class WebViewLocalServerHttpAbortTest {
         return request;
     }
 
-    /**
-     * Runs the intercept on its own thread, as WebView does, and keeps the arguments of the response it builds.
-     * Static and constructor mocks only apply to the thread that created them, so they are made on that thread.
-     */
+    // Static and constructor mocks only apply to the thread that makes them, so they are made on the intercept thread.
     private CompletableFuture<List<Object>> intercept(WebResourceRequest request) {
         CompletableFuture<List<Object>> result = new CompletableFuture<>();
         Thread thread = new Thread(() -> {
@@ -119,7 +113,6 @@ public class WebViewLocalServerHttpAbortTest {
                 )
             ) {
                 uriStatic.when(() -> Uri.parse("https://localhost")).thenReturn(appOrigin);
-                // the connection builder reads the default locale for the Accept-Language header
                 LocaleList locales = mock(LocaleList.class);
                 when(locales.get(0)).thenReturn(Locale.US);
                 localeStatic.when(LocaleList::getDefault).thenReturn(locales);
@@ -146,20 +139,19 @@ public class WebViewLocalServerHttpAbortTest {
         server.abortHttpRequest("req-1");
 
         List<Object> response = result.get(5, TimeUnit.SECONDS);
-        assertNotNull("an aborted request must not fall back to the WebView loading the proxy url", response);
+        assertNotNull(response);
         assertEquals(403, response.get(2));
     }
 
     @Test
     public void anAbortThatOvertakesTheRequestStillStopsIt() throws Exception {
-        // a page that aborts right after fetch() can have the abort reach native before the request does
         server.abortHttpRequest("req-early");
 
         List<Object> response = intercept(proxyRequest("req-early")).get(5, TimeUnit.SECONDS);
 
         assertNotNull(response);
         assertEquals(403, response.get(2));
-        assertEquals("the aborted request must not reach the network", 1, connected.getCount());
+        assertEquals("the request reached the network", 1, connected.getCount());
     }
 
     @Test

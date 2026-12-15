@@ -136,8 +136,7 @@ const createProxyUrl = (url: string, win: WindowCapacitor, requestId?: string): 
   return bridgeUrl.toString();
 };
 
-// Android's web view gives native no stop callback for an intercepted request, so the page tells native which proxied
-// request to disconnect. Returns undefined where native can't abort (iOS, an older native layer) or the url isn't proxied.
+// Android's WebView has no stop callback for intercepted requests, so proxied requests carry an id the page aborts by.
 const createProxyRequestId = (url: string | undefined, win: WindowCapacitor): string | undefined =>
   win.androidBridge &&
   typeof win.CapacitorHttpAndroidInterface?.abortRequest === 'function' &&
@@ -623,7 +622,7 @@ const initBridge = (w: any): void => {
           const isProgressEventAvailable = () =>
             typeof ProgressEvent !== 'undefined' && ProgressEvent.prototype instanceof Event;
 
-          // Native only needs telling about a proxied request that was sent and has not got its headers yet.
+          // Native only holds a proxied request from send() until its headers arrive.
           const abortProxyRequest = (target: any) => {
             if (target._proxySent) {
               target._proxySent = false;
@@ -632,7 +631,6 @@ const initBridge = (w: any): void => {
           };
           if (win.androidBridge) {
             xhr.addEventListener('timeout', () => abortProxyRequest(xhr));
-            // Once headers arrive, native has handed the response to the WebView and has nothing to abort.
             xhr.addEventListener('readystatechange', () => {
               if (xhr.readyState === 2) xhr._proxySent = false;
             });

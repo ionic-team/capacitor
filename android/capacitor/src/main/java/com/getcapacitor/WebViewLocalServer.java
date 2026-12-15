@@ -69,9 +69,9 @@ public class WebViewLocalServer {
     private final boolean html5mode;
     private final JSInjector jsInjector;
     private final Bridge bridge;
-    // CapacitorHttp proxy connections still being set up, by the request id the page put on the proxy url
+    // CapacitorHttp proxy connections waiting for response headers, by request id
     private final Map<String, CapacitorHttpUrlConnection> pendingHttpConnections = new ConcurrentHashMap<>();
-    // Ids the page aborted before their connection was registered (an abort can overtake its request), oldest dropped first
+    // Aborts that arrived before their request did
     private final Set<String> earlyHttpAborts = Collections.synchronizedSet(
         Collections.newSetFromMap(
             new LinkedHashMap<String, Boolean>() {
@@ -339,14 +339,14 @@ public class WebViewLocalServer {
     }
 
     /**
-     * Disconnects the CapacitorHttp proxy request the page gave this id, called when the page aborts it. WebView
-     * has no stop callback for an intercepted request, so a request still waiting for headers can only be
-     * stopped from here. If the request has not been registered yet, the abort is remembered briefly and applied when it is.
+     * Disconnects the CapacitorHttp proxy request with this id. WebView has no stop callback for intercepted requests,
+     * so the page calls this when it aborts one.
      */
     public void abortHttpRequest(String id) {
         if (id == null) {
             return;
         }
+        // added before the lookup so a request registering at the same moment still sees it
         earlyHttpAborts.add(id);
         CapacitorHttpUrlConnection connection = pendingHttpConnections.remove(id);
         if (connection != null) {
@@ -386,7 +386,7 @@ public class WebViewLocalServer {
             connection.setSSLSocketFactory(bridge);
         }
 
-        // a second request with an id already in flight (a re-fetch of response.url) can't be aborted by it
+        // a re-fetch of response.url reuses an id that is still in flight
         if (requestId != null && pendingHttpConnections.putIfAbsent(requestId, connection) != null) {
             requestId = null;
         }
@@ -397,7 +397,7 @@ public class WebViewLocalServer {
             }
             connection.connect();
             if (requestId != null && pendingHttpConnections.get(requestId) != connection) {
-                // aborted while connecting: disconnect() before connect() had nothing to stop
+                // aborted during connect()
                 connection.disconnect();
                 return buildBlockedResponse();
             }
@@ -446,9 +446,8 @@ public class WebViewLocalServer {
 
             return new WebResourceResponse(mimeType, encoding, responseCode, reasonPhrase, responseHeaders, inputStream);
         } catch (IOException | RuntimeException e) {
-            // abortHttpRequest takes the entry out before it disconnects, so a missing entry means the page aborted
+            // abortHttpRequest removes the entry before it disconnects
             if (requestId != null && pendingHttpConnections.remove(requestId) == null) {
-                Logger.debug("CapacitorHttp request aborted: " + url);
                 return buildBlockedResponse();
             }
             throw e;
