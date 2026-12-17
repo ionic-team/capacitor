@@ -62,6 +62,7 @@ public class SystemBars extends Plugin {
 
     private String currentStatusBarStyle = STYLE_DEFAULT;
     private String currentGestureBarStyle = STYLE_DEFAULT;
+    private SystemBarsBackground decorBackground;
 
     // Declare variable at this scope to help prevent adding multiple listeners.
     private WebViewListener webViewListener;
@@ -215,6 +216,7 @@ public class SystemBars extends Plugin {
 
             Insets systemBarsInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
+            getDecorBackground().setNavigationBarInsets(insets.getInsets(WindowInsetsCompat.Type.navigationBars()));
             // With `adjustNothing` the keyboard overlays the WebView, so it is handled as if it is not there
             boolean keyboardOverlaysWebView =
                 (getActivity().getWindow().getAttributes().softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) ==
@@ -346,7 +348,15 @@ public class SystemBars extends Plugin {
             windowInsetsControllerCompat.setAppearanceLightNavigationBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
-        window.getDecorView().setBackgroundColor(getDecorBackgroundColor(currentStatusBarStyle));
+        getDecorBackground().setColors(getDecorBackgroundColor(currentStatusBarStyle), getDecorBackgroundColor(currentGestureBarStyle));
+    }
+
+    private SystemBarsBackground getDecorBackground() {
+        if (decorBackground == null) {
+            decorBackground = new SystemBarsBackground();
+            getActivity().getWindow().getDecorView().setBackground(decorBackground);
+        }
+        return decorBackground;
     }
 
     private int getDecorBackgroundColor(String style) {
