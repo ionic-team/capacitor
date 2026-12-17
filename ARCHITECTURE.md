@@ -1433,14 +1433,11 @@ flowchart TB
     D["workflow_dispatch: Publish Latest"]
     N["publish-npm-latest<br/>lerna version + npm publish --tag latest"]
     A["publish-android<br/>scripts/publish-android.sh"]
-    I["publish-ios<br/>scripts/native-podspec.sh publish"]
     M["Maven Central<br/>com.capacitorjs:core"]
-    C["CocoaPods trunk<br/>Capacitor, CapacitorCordova"]
     S["SwiftPM<br/>consumers resolve the git tag"]
 
     D --> N
     N --> A --> M
-    N --> I --> C
     N -.->|"tag created by lerna"| S
 ```
 
@@ -1450,10 +1447,7 @@ flowchart TB
   `:capacitor-android:publishReleasePublicationToSonatypeRepository closeAndReleaseSonatypeStagingRepository`
   with `CAP_PUBLISH=true` (which is what activates the `publish-root.gradle` /
   `publish-module.gradle` scripts and the signing plugin).
-- **iOS** (`scripts/native-podspec.sh publish`): `pod trunk push` for
-  `CapacitorCordova` then `Capacitor`, with `NATIVE_PUBLISH=true` so the podspecs
-  prefix their source globs with `ios/`.
-- **SwiftPM** needs no publish step of its own. Apps resolve the Swift package out of the
+- **iOS** needs no publish step of its own. Apps resolve the Swift package out of the
   `@capacitor/ios` npm, which carries `ios/Package.swift` alongside the sources, so it
   ships on the npm publish above. A git URL still resolves the root `Package.swift` at the
   tag Lerna created.

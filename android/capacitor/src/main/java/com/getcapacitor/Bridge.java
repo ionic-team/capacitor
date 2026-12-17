@@ -104,6 +104,7 @@ public class Bridge {
     // A reference to the containing Fragment if used
     private final Fragment fragment;
     private WebViewLocalServer localServer;
+    private DisplayFeatures displayFeatures;
     private String localUrl;
     private String appUrl;
     private String appUrlConfig;
@@ -226,13 +227,22 @@ public class Bridge {
 
         // Start the local web server
         JSInjector injector = getJSInjector();
+        String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
+        if (config.isDisplayFeaturesPolyfillEnabled()) {
+            installDisplayFeatures(allowedOrigin);
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
-            try {
-                WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), Collections.singleton(allowedOrigin));
-                injector = null;
-            } catch (IllegalArgumentException ex) {
-                Logger.warn("Invalid url, using fallback");
+            // Every origin the message listener accepts gets the bridge script (#8661). If WebView rejects one of
+            // those rules (the listener then falls back too), keep the app origin alone, as before.
+            List<Set<String>> originRules = Arrays.asList(allowedOriginRules, Collections.singleton(allowedOrigin));
+            for (Set<String> rules : originRules) {
+                try {
+                    WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), rules);
+                    injector = null;
+                    break;
+                } catch (IllegalArgumentException ex) {
+                    Logger.warn("Invalid url, using fallback");
+                }
             }
         }
         localServer = new WebViewLocalServer(context, this, injector, authorities, html5mode);
@@ -342,11 +352,7 @@ public class Bridge {
             return false;
         }
 
-        Uri appUri = Uri.parse(appUrl);
-        if (
-            !(appUri.getHost().equals(url.getHost()) && url.getScheme().equals(appUri.getScheme())) &&
-            !appAllowNavigationMask.matches(url.getHost())
-        ) {
+        if (!isAllowedOrigin(url)) {
             try {
                 Intent openIntent = new Intent(Intent.ACTION_VIEW, url);
                 getContext().startActivity(openIntent);
@@ -356,6 +362,48 @@ public class Bridge {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether a URL or origin is one the app may load: the app's own scheme and host, or an allowNavigation host.
+     * @param origin the URL or origin to check
+     * @return true if the app may load it
+     */
+    boolean isAllowedOrigin(Uri origin) {
+        Uri appUri = Uri.parse(appUrl);
+        return (
+            origin != null &&
+            ((appUri.getHost().equals(origin.getHost()) && appUri.getScheme().equals(origin.getScheme())) ||
+                appAllowNavigationMask.matches(origin.getHost()))
+        );
+    }
+
+    /**
+     * Whether an origin may use the camera and microphone: the app's own origin (scheme, host and port), or an
+     * allowNavigation host over https, like the bridge message listener accepts.
+     * @param origin the requesting origin
+     * @return true if the origin is trusted
+     */
+    boolean isTrustedOrigin(Uri origin) {
+        return isTrustedOrigin(Uri.parse(appUrl), appAllowNavigationMask, origin);
+    }
+
+    static boolean isTrustedOrigin(Uri appUri, HostMask allowNavigation, Uri origin) {
+        if (origin == null || origin.getHost() == null) {
+            return false;
+        }
+        boolean isAppOrigin =
+            appUri.getScheme().equals(origin.getScheme()) &&
+            appUri.getHost().equals(origin.getHost()) &&
+            effectivePort(appUri) == effectivePort(origin);
+        return isAppOrigin || ("https".equals(origin.getScheme()) && allowNavigation.matches(origin.getHost()));
+    }
+
+    private static int effectivePort(Uri uri) {
+        if (uri.getPort() != -1) {
+            return uri.getPort();
+        }
+        return "https".equals(uri.getScheme()) ? 443 : "http".equals(uri.getScheme()) ? 80 : -1;
     }
 
     private boolean isNewBinary() {
@@ -970,6 +1018,20 @@ public class Bridge {
         return null;
     }
 
+    private void installDisplayFeatures(String allowedOrigin) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try {
+                String script = JSExport.getDisplayFeaturesJS(context);
+                WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton(allowedOrigin));
+                displayFeatures = new DisplayFeatures(context, webView);
+            } catch (JSExportException | IllegalArgumentException ex) {
+                Logger.error("Unable to install the Display Features polyfill", ex);
+            }
+        } else {
+            Logger.warn("Display Features polyfill not installed: this WebView does not support document start scripts");
+        }
+    }
+
     /**
      * Inject JavaScript from an external file before the WebView loads.
      * @param path relative to public folder
@@ -1247,6 +1309,9 @@ public class Bridge {
      * Handle onStart lifecycle event and notify the plugins
      */
     public void onStart() {
+        if (displayFeatures != null) {
+            displayFeatures.start();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStart();
         }
@@ -1274,6 +1339,9 @@ public class Bridge {
      * Handle onStop lifecycle event and notify the plugins
      */
     public void onStop() {
+        if (displayFeatures != null) {
+            displayFeatures.stop();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStop();
         }
