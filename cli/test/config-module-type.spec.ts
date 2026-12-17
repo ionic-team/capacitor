@@ -15,7 +15,7 @@ function makeApp(packageType: 'module' | 'commonjs', configFile: string, configC
   writeFileSync(join(dir, configFile), configContents);
   // the CLI needs TypeScript installed in the app to load a .ts config
   mkdirSync(join(dir, 'node_modules'));
-  symlinkSync(dirname(require.resolve('typescript/package.json')), join(dir, 'node_modules', 'typescript'));
+  symlinkSync(dirname(require.resolve('typescript/package.json')), join(dir, 'node_modules', 'typescript'), 'junction');
   return dir;
 }
 

@@ -23,7 +23,8 @@ export async function makeConfig(appRoot: string): Promise<Config> {
 
 export async function run(appRoot: string, capCommand: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    exec(`cd "${appRoot}" && "${cwd}/bin/capacitor" ${capCommand}`, (error, stdout, stderr) => {
+    const cli = join(cwd, 'bin', 'capacitor');
+    exec(`"${process.execPath}" "${cli}" ${capCommand}`, { cwd: appRoot }, (error, stdout, stderr) => {
       if (error) {
         reject(stdout + stderr);
       } else {
@@ -77,14 +78,12 @@ export async function makeAppDir(monoRepoLike = false, addCordovaPlugin = true):
     await mkdir(rootDir);
   }
   const cordovaPluginPath = join(tmpDir, CORDOVA_PLUGIN_ID);
-  const APP_PACKAGE_JSON = `
-{
-  "name": "test-app",
-  "dependencies": {
-    "${CORDOVA_PLUGIN_ID}": "file:${cordovaPluginPath}"
-  }
-}
-`;
+  const APP_PACKAGE_JSON = JSON.stringify({
+    name: 'test-app',
+    dependencies: {
+      [CORDOVA_PLUGIN_ID]: `file:${cordovaPluginPath}`,
+    },
+  });
   const appDir = monoRepoLike ? join(rootDir, 'test-app') : rootDir;
   await mkdir(appDir);
   // Make the web dir
