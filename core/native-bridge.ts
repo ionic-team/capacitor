@@ -631,8 +631,10 @@ const initBridge = (w: any): void => {
 
               return win.CapacitorWebXMLHttpRequest.open.call(this, method, this._url);
             }
+            this._headers = {};
             Object.defineProperties(this, {
               readyState: {
+                configurable: true,
                 get: function () {
                   return this._readyState ?? 0;
                 },
