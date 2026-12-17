@@ -198,9 +198,7 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
 
         if (bodyType != null && bodyType.equals("file")) {
             try (DataOutputStream os = new DataOutputStream(connection.getOutputStream())) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    os.write(Base64.getDecoder().decode(body.toString()));
-                }
+                os.write(android.util.Base64.decode(body.toString(), android.util.Base64.DEFAULT));
                 os.flush();
             }
         } else if (contentType.contains("application/json")) {

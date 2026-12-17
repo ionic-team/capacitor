@@ -1,17 +1,17 @@
 package com.getcapacitor.plugin.util;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import android.os.Build;
 import android.os.LocaleList;
 import android.text.TextUtils;
 import com.getcapacitor.JSValue;
 import com.getcapacitor.PluginCall;
 import java.io.ByteArrayOutputStream;
-import java.lang.reflect.Field;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -26,17 +26,19 @@ public class CapacitorHttpUrlConnectionTest {
     // gzip-like and not valid UTF-8, so any text round trip would corrupt it
     private static final byte[] BINARY_BODY = new byte[] { 0x1f, (byte) 0x8b, 0x08, 0x00, (byte) 0xff, 0x00, (byte) 0x80, 0x7f };
 
+    private MockedStatic<android.util.Base64> base64Static;
     private MockedStatic<LocaleList> localeListStatic;
     private MockedStatic<TextUtils> textUtilsStatic;
     private HttpURLConnection httpConnection;
     private ByteArrayOutputStream written;
-    private int originalSdkInt;
 
     @Before
     public void setUp() throws Exception {
-        // On 8.x the base64 decode is guarded by Build.VERSION.SDK_INT >= O, which is 0 in plain JVM unit tests.
-        originalSdkInt = Build.VERSION.SDK_INT;
-        setSdkInt(Build.VERSION_CODES.O);
+        // android.util.Base64 is a stub in plain JVM unit tests, so delegate it to java.util.Base64.
+        base64Static = mockStatic(android.util.Base64.class);
+        base64Static
+            .when(() -> android.util.Base64.decode(anyString(), anyInt()))
+            .thenAnswer((invocation) -> Base64.getDecoder().decode((String) invocation.getArgument(0)));
 
         // The CapacitorHttpUrlConnection constructor reads the device locale through these android classes.
         localeListStatic = mockStatic(LocaleList.class);
@@ -51,22 +53,10 @@ public class CapacitorHttpUrlConnectionTest {
     }
 
     @After
-    public void tearDown() throws Exception {
+    public void tearDown() {
+        base64Static.close();
         textUtilsStatic.close();
         localeListStatic.close();
-        setSdkInt(originalSdkInt);
-    }
-
-    private static void setSdkInt(int value) throws Exception {
-        // SDK_INT is a static final, which reflection cannot write on modern JDKs, so go through sun.misc.Unsafe.
-        Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
-        Field unsafeField = unsafeClass.getDeclaredField("theUnsafe");
-        unsafeField.setAccessible(true);
-        Object unsafe = unsafeField.get(null);
-        Field sdkInt = Build.VERSION.class.getField("SDK_INT");
-        Object base = unsafeClass.getMethod("staticFieldBase", Field.class).invoke(unsafe, sdkInt);
-        long offset = (long) unsafeClass.getMethod("staticFieldOffset", Field.class).invoke(unsafe, sdkInt);
-        unsafeClass.getMethod("putInt", Object.class, long.class, int.class).invoke(unsafe, base, offset, value);
     }
 
     @Test
