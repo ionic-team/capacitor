@@ -41,6 +41,8 @@ import com.getcapacitor.util.PermissionHelper;
 import com.getcapacitor.util.WebColor;
 import java.io.File;
 import java.net.SocketTimeoutException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -203,7 +205,7 @@ public class Bridge {
         String scheme = this.getScheme();
         allowedOriginRules.add(scheme + "://" + authority);
         if (this.getServerUrl() != null) {
-            allowedOriginRules.add(this.getServerUrl());
+            allowedOriginRules.add(toOriginRule(this.getServerUrl()));
         }
         if (appAllowNavigationConfig != null) {
             for (String allowNavigation : appAllowNavigationConfig) {
@@ -216,6 +218,22 @@ public class Bridge {
             authorities.addAll(Arrays.asList(appAllowNavigationConfig));
         }
         this.appAllowNavigationMask = HostMask.Parser.parse(appAllowNavigationConfig);
+    }
+
+    /**
+     * WebView origin rules accept only scheme, host and port, and a rule with a path makes WebView reject the
+     * whole set (#8819), so reduce a URL such as server.url to its origin.
+     */
+    static String toOriginRule(String url) {
+        try {
+            URI uri = new URI(url);
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return url;
+            }
+            return uri.getScheme() + "://" + uri.getHost() + (uri.getPort() != -1 ? ":" + uri.getPort() : "");
+        } catch (URISyntaxException ex) {
+            return url;
+        }
     }
 
     public App getApp() {
