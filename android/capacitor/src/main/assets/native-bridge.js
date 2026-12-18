@@ -129,6 +129,8 @@ var nativeBridge = (function (exports) {
     };
     const CAPACITOR_HTTP_INTERCEPTOR = '/_capacitor_http_interceptor_';
     const CAPACITOR_HTTP_INTERCEPTOR_URL_PARAM = 'u';
+    const CAPACITOR_COOKIES_PATH = '/_capacitor_cookies_';
+    const CAPACITOR_COOKIES_HEADER = 'X-Capacitor-Cookies';
     // TODO: export as Cap function
     const isRelativeOrProxyUrl = (url) => !url || !(url.startsWith('http:') || url.startsWith('https:')) || url.indexOf(CAPACITOR_HTTP_INTERCEPTOR) > -1;
     // TODO: export as Cap function
@@ -376,10 +378,41 @@ var nativeBridge = (function (exports) {
                     }
                 }
                 if (doPatchCookies) {
+                    // Keep the unpatched XHR methods: the CapacitorHttp patch below replaces them.
+                    const xhrOpen = window.XMLHttpRequest.prototype.open;
+                    const xhrSend = window.XMLHttpRequest.prototype.send;
+                    const xhrSetRequestHeader = window.XMLHttpRequest.prototype.setRequestHeader;
+                    let cookieRouteAvailable = location.protocol !== 'http:' && location.protocol !== 'https:';
+                    // On iOS, a synchronous XHR to the app's own scheme handler. prompt() opens a modal dialog,
+                    // and WebKit pauses playing media while one is open (#8539). Returns null when the page isn't
+                    // served by the scheme handler or the request fails, so the caller can fall back to prompt().
+                    const iosCookieRequest = (body) => {
+                        if (!cookieRouteAvailable) {
+                            return null;
+                        }
+                        try {
+                            const xhr = new XMLHttpRequest();
+                            xhrOpen.call(xhr, body === undefined ? 'GET' : 'POST', CAPACITOR_COOKIES_PATH, false);
+                            xhrSetRequestHeader.call(xhr, CAPACITOR_COOKIES_HEADER, '1');
+                            xhrSend.call(xhr, body !== null && body !== void 0 ? body : null);
+                            if (xhr.status === 200) {
+                                return xhr.responseText;
+                            }
+                        }
+                        catch (_a) {
+                            // Fall through to prompt()
+                        }
+                        cookieRouteAvailable = false;
+                        return null;
+                    };
                     Object.defineProperty(document, 'cookie', {
                         get: function () {
                             var _a, _b, _c;
                             if (platform === 'ios') {
+                                const cookies = iosCookieRequest();
+                                if (cookies !== null) {
+                                    return cookies;
+                                }
                                 // Use prompt to synchronously get cookies.
                                 // https://stackoverflow.com/questions/29249132/wkwebview-complex-communication-between-javascript-native-code/49474323#49474323
                                 const payload = {
@@ -400,6 +433,9 @@ var nativeBridge = (function (exports) {
                                 ? domainSection.split(';')[0].trim()
                                 : '';
                             if (platform === 'ios') {
+                                if (iosCookieRequest(JSON.stringify({ action: val, domain })) !== null) {
+                                    return;
+                                }
                                 // Use prompt to synchronously set cookies.
                                 // https://stackoverflow.com/questions/29249132/wkwebview-complex-communication-between-javascript-native-code/49474323#49474323
                                 const payload = {

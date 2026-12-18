@@ -386,7 +386,7 @@ extension WebViewDelegationHandler {
         }
     }
 
-    private static func effectivePort(_ port: Int?, scheme: String?) -> Int? {
+    static func effectivePort(_ port: Int?, scheme: String?) -> Int? {
         if let port = port, port != 0 {
             return port
         }
