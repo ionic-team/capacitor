@@ -336,10 +336,14 @@ Transport differs per platform but the payload does not:
 | --- | --- | --- |
 | Web → native | `window.webkit.messageHandlers.bridge.postMessage(obj)` — a real object; `type` defaulted to `'message'` | `window.androidBridge.postMessage(JSON.stringify(obj))` — a string |
 | Native → web | `webView.evaluateJavaScript("window.Capacitor.fromNative({…})")` | `JavaScriptReplyProxy.postMessage(json)` → `androidBridge.onmessage` → `returnResult(JSON.parse(e.data))`; legacy fallback is `evaluateJavascript("window.Capacitor.fromNative(…)")` |
-| Sync web → native | `prompt(JSON.stringify({ type: … }))` intercepted in `runJavaScriptTextInputPanelWithPrompt` | dedicated `@JavascriptInterface` objects (`CapacitorCookiesAndroidInterface`, `CapacitorHttpAndroidInterface`) |
+| Sync web → native | synchronous XHR to `/_capacitor_cookies_` on the app scheme; `prompt(JSON.stringify({ type: … }))` intercepted in `runJavaScriptTextInputPanelWithPrompt` as the fallback | dedicated `@JavascriptInterface` objects (`CapacitorCookiesAndroidInterface`, `CapacitorHttpAndroidInterface`) |
 
-The synchronous `prompt()` channel on iOS serves `document.cookie`, which must answer
-synchronously; `WKWebView` offers no synchronous message handler. Whether CapacitorHttp and
+The synchronous channel on iOS serves `document.cookie`, which must answer synchronously;
+`WKWebView` offers no synchronous message handler. It is a synchronous same-origin XHR to
+`/_capacitor_cookies_`, answered by `WebViewAssetHandler`. `prompt()` was the original
+channel and remains the fallback for pages served over http(s) (a remote `server.url`,
+live reload) and for a failed request: WebKit pauses playing media while any JS dialog is
+open, even one native answers without showing (#8539). Whether CapacitorHttp and
 CapacitorCookies are enabled is read from the injected `window.CapacitorNativeConfig`.
 
 #### What can cross the bridge
@@ -809,14 +813,19 @@ Results go back through `toJs` / `toJsError`, both of which build a JS literal a
 - Short-circuits paths starting with `/_capacitor_http_interceptor_` into
   `handleCapacitorHttpRequest`, which performs the request natively (this is the
   fast path for `GET`/`HEAD`/`OPTIONS`/`TRACE` when `CapacitorHttp` is enabled).
+- Serves `/_capacitor_cookies_` (`WebViewAssetHandler+Cookies.swift`), the synchronous
+  `document.cookie` channel (§4.2), when `CapacitorCookies` is enabled. It answers only
+  `GET`/`POST` that carry `X-Capacitor-Cookies: 1` from the app's own origin; the custom
+  header keeps out cross-origin subresource loads, which send no `Origin`.
 - Otherwise maps the URL through the `Router` — `CapacitorRouter` rewrites any
   extension-less path to `/index.html`, which is what makes SPA client-side routing work.
 - Resolves MIME types and streams the file from `config.appLocation`.
 
 `decidePolicyFor navigationAction` enforces, in order:
 
-1. Cancel anything under `/_capacitor_http_interceptor_` (the proxy returns a *remote*
-   body at the app origin, so it must never become a document navigation).
+1. Cancel the internal routes `/_capacitor_file_`, `/_capacitor_http_interceptor_` and
+   `/_capacitor_cookies_` (`CapacitorBridge.isInternalProxyPath`). The proxy returns a
+   *remote* body at the app origin, so none of them may become a document navigation.
 2. Give every plugin a chance via `shouldOverrideLoad:` (`nil` = defer, `true` = cancel,
    `false` = allow).
 3. Allow if the host matches `server.allowNavigation`.

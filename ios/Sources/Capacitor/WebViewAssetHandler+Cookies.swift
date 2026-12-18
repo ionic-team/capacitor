@@ -7,7 +7,8 @@ extension WebViewAssetHandler {
     // The synchronous channel behind the patched document.cookie. It replaces prompt(), whose modal
     // dialog makes WebKit pause playing media (#8539). Subresource loads such as <script src> send no
     // Origin header, so the route also requires a custom header: those loads can't set one, and a
-    // cross-origin request that does is preflighted with an Origin.
+    // cross-origin request that does is preflighted with an Origin. A same-origin GET sends no Origin either,
+    // so it falls back to the request URL; that always matches, and the header is what keeps others out.
     func handleCapacitorCookiesRequest(_ urlSchemeTask: WKURLSchemeTask, _ localUrl: URL, _ configuration: InstanceConfiguration?) {
         let request = urlSchemeTask.request
         guard let configuration = configuration,
@@ -15,6 +16,7 @@ extension WebViewAssetHandler {
               request.httpMethod == "GET" || request.httpMethod == "POST",
               request.value(forHTTPHeaderField: Self.cookiesRequestHeader) == "1",
               isAppOrigin(request.value(forHTTPHeaderField: "Origin") ?? localUrl.absoluteString, configuration) else {
+            CAPLog.print("⚡️  CapacitorCookies: rejected \(request.httpMethod ?? "?") request to \(localUrl.path)")
             urlSchemeTask.didFailWithError(URLError(.unsupportedURL))
             return
         }
@@ -26,6 +28,7 @@ extension WebViewAssetHandler {
                   let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let action = payload["action"] as? String,
                   let domain = payload["domain"] as? String else {
+                CAPLog.print("⚡️  CapacitorCookies: could not read the cookie to set from the request body")
                 urlSchemeTask.didFailWithError(URLError(.cannotDecodeContentData))
                 return
             }
@@ -38,7 +41,8 @@ extension WebViewAssetHandler {
             "Content-Type": "text/plain; charset=utf-8",
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "sandbox; frame-ancestors 'none'"
+            "Content-Security-Policy": "sandbox; frame-ancestors 'none'",
+            Self.cookiesRequestHeader: "1"
         ]
         guard let response = HTTPURLResponse(url: localUrl, statusCode: 200, httpVersion: nil, headerFields: headers) else {
             urlSchemeTask.didFailWithError(URLError(.unknown))
@@ -53,10 +57,6 @@ extension WebViewAssetHandler {
         guard let url = URL(string: origin) else {
             return false
         }
-        return [configuration.serverURL, configuration.localURL].contains {
-            $0.scheme?.lowercased() == url.scheme?.lowercased() && $0.host?.lowercased() == url.host?.lowercased() &&
-                WebViewDelegationHandler.effectivePort($0.port, scheme: $0.scheme) ==
-                WebViewDelegationHandler.effectivePort(url.port, scheme: url.scheme)
-        }
+        return !configuration.appURLs(scheme: url.scheme, host: url.host, port: url.port).isEmpty
     }
 }

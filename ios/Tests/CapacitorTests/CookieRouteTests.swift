@@ -129,5 +129,60 @@ class CookieRouteTests: XCTestCase {
         XCTAssertEqual(response.value(forHTTPHeaderField: "Cache-Control"), "no-store")
         XCTAssertEqual(response.value(forHTTPHeaderField: "X-Content-Type-Options"), "nosniff")
         XCTAssertEqual(response.value(forHTTPHeaderField: "Content-Security-Policy"), "sandbox; frame-ancestors 'none'")
+        XCTAssertEqual(response.value(forHTTPHeaderField: WebViewAssetHandler.cookiesRequestHeader), "1")
+    }
+
+    // The other tests build the request by hand. This one checks that WebKit delivers a synchronous XHR,
+    // its custom header and its POST body to the scheme handler, as the patched document.cookie sends them.
+    func testSynchronousXHRFromWebView() throws {
+        let handler = assetHandler(cookiesEnabled: true)
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(handler, forURLScheme: CapacitorBridge.defaultScheme)
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+
+        let loaded = expectation(description: "page loaded")
+        let navigationDelegate = LoadDelegate { loaded.fulfill() }
+        webView.navigationDelegate = navigationDelegate
+        webView.loadHTMLString("<html></html>", baseURL: URL(string: "capacitor://localhost/"))
+        wait(for: [loaded], timeout: 10)
+
+        let script = """
+        (() => {
+          const request = (method, body) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open(method, '\(CapacitorBridge.cookiesStartIdentifier)', false);
+            xhr.setRequestHeader('\(WebViewAssetHandler.cookiesRequestHeader)', '1');
+            xhr.send(body);
+            return xhr.status + ' ' + xhr.getResponseHeader('\(WebViewAssetHandler.cookiesRequestHeader)') + ' ' + xhr.responseText;
+          };
+          const set = request('POST', JSON.stringify({ action: '\(cookieName)=2; path=/', domain: '' }));
+          return [set, request('GET', null)];
+        })()
+        """
+        let evaluated = expectation(description: "script evaluated")
+        var result: [String] = []
+        webView.evaluateJavaScript(script) { value, error in
+            XCTAssertNil(error)
+            result = value as? [String] ?? []
+            evaluated.fulfill()
+        }
+        wait(for: [evaluated], timeout: 10)
+
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result.first, "200 1 ")
+        XCTAssertTrue(result.last?.hasPrefix("200 1 ") == true, result.last ?? "")
+        XCTAssertTrue(result.last?.contains("\(cookieName)=2") == true, result.last ?? "")
+    }
+}
+
+private class LoadDelegate: NSObject, WKNavigationDelegate {
+    private let onLoad: () -> Void
+
+    init(onLoad: @escaping () -> Void) {
+        self.onLoad = onLoad
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        onLoad()
     }
 }

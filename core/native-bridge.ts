@@ -393,10 +393,12 @@ const initBridge = (w: any): void => {
       }
 
       if (doPatchCookies) {
-        // Keep the unpatched XHR methods: the CapacitorHttp patch below replaces them.
-        const xhrOpen = window.XMLHttpRequest.prototype.open;
-        const xhrSend = window.XMLHttpRequest.prototype.send;
-        const xhrSetRequestHeader = window.XMLHttpRequest.prototype.setRequestHeader;
+        // Keep the unpatched XHR constructor and methods: the CapacitorHttp patch below replaces them.
+        const NativeXHR = window.XMLHttpRequest;
+        const xhrOpen = NativeXHR.prototype.open;
+        const xhrSend = NativeXHR.prototype.send;
+        const xhrSetRequestHeader = NativeXHR.prototype.setRequestHeader;
+        const xhrGetResponseHeader = NativeXHR.prototype.getResponseHeader;
         let cookieRouteAvailable = location.protocol !== 'http:' && location.protocol !== 'https:';
 
         // On iOS, a synchronous XHR to the app's own scheme handler. prompt() opens a modal dialog,
@@ -406,18 +408,24 @@ const initBridge = (w: any): void => {
           if (!cookieRouteAvailable) {
             return null;
           }
+          let failure: unknown;
           try {
-            const xhr = new XMLHttpRequest();
+            const xhr = new NativeXHR();
             xhrOpen.call(xhr, body === undefined ? 'GET' : 'POST', CAPACITOR_COOKIES_PATH, false);
             xhrSetRequestHeader.call(xhr, CAPACITOR_COOKIES_HEADER, '1');
             xhrSend.call(xhr, body ?? null);
-            if (xhr.status === 200) {
+            if (xhr.status === 200 && xhrGetResponseHeader.call(xhr, CAPACITOR_COOKIES_HEADER) === '1') {
               return xhr.responseText;
             }
-          } catch {
-            // Fall through to prompt()
+            failure = `status ${xhr.status}`;
+          } catch (e) {
+            failure = e;
           }
           cookieRouteAvailable = false;
+          console.warn(
+            'CapacitorCookies: cookie route unavailable, falling back to prompt() (pauses playing media)',
+            failure,
+          );
           return null;
         };
 
