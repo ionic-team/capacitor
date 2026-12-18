@@ -37,14 +37,7 @@ open class WebViewAssetHandler: NSObject, WKURLSchemeHandler {
         let stringToLoad = url.path
         let localUrl = URL.init(string: url.absoluteString)!
 
-        if url.path.starts(with: CapacitorBridge.httpInterceptorStartIdentifier) {
-            // Only serve the proxy when CapacitorHttp is on. A scheme task can't tell a document from
-            // a subresource, so keeping documents out relies on the check in decidePolicyFor.
-            if configuration?.getPluginConfig("CapacitorHttp").isPatchEnabled() == true {
-                handleCapacitorHttpRequest(urlSchemeTask, localUrl, false)
-            } else {
-                urlSchemeTask.didFailWithError(URLError(.unsupportedURL))
-            }
+        if handleBridgeRoute(urlSchemeTask, localUrl) {
             return
         }
 
@@ -112,6 +105,27 @@ open class WebViewAssetHandler: NSObject, WKURLSchemeHandler {
             return
         }
         urlSchemeTask.didFinish()
+    }
+
+    /// Serves the HTTP proxy and cookie routes. Returns false when the request is for neither.
+    private func handleBridgeRoute(_ urlSchemeTask: WKURLSchemeTask, _ localUrl: URL) -> Bool {
+        if localUrl.path.starts(with: CapacitorBridge.httpInterceptorStartIdentifier) {
+            // Only serve the proxy when CapacitorHttp is on. A scheme task can't tell a document from
+            // a subresource, so keeping documents out relies on the check in decidePolicyFor.
+            if configuration?.getPluginConfig("CapacitorHttp").isPatchEnabled() == true {
+                handleCapacitorHttpRequest(urlSchemeTask, localUrl, false)
+            } else {
+                urlSchemeTask.didFailWithError(URLError(.unsupportedURL))
+            }
+            return true
+        }
+
+        if localUrl.path == CapacitorBridge.cookiesStartIdentifier {
+            handleCapacitorCookiesRequest(urlSchemeTask, localUrl, configuration)
+            return true
+        }
+
+        return false
     }
 
     /// The file to serve for a request path, or nil if the path must not be served.
