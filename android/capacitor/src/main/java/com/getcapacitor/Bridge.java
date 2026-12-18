@@ -511,6 +511,14 @@ public class Bridge {
     }
 
     /**
+     * Whether the core WebView has been destroyed. Once it has, JavaScript is no longer evaluated in it.
+     * @return true after the WebView has been destroyed
+     */
+    public boolean isWebViewDestroyed() {
+        return webViewDestroyed;
+    }
+
+    /**
      * Get the URI that was used to launch the app (if any)
      * @return
      */
