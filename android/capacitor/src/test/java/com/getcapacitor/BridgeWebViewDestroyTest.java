@@ -85,32 +85,32 @@ public class BridgeWebViewDestroyTest {
 
     @Test
     public void eval_beforeWebViewIsDestroyed_evaluatesJavascript() throws Exception {
-        runEvalPostedRunnable();
+        Runnable postedEval = postEval();
+
+        postedEval.run();
 
         verify(webView).evaluateJavascript("js", null);
     }
 
     @Test
-    public void eval_runsAfterWebViewWasDestroyed_skipsJavascript() throws Exception {
+    public void eval_postedBeforeWebViewWasDestroyed_skipsJavascript() throws Exception {
+        Runnable postedEval = postEval();
         when(webView.isAttachedToWindow()).thenReturn(false);
         bridge.onDestroy();
 
-        runEvalPostedRunnable();
+        postedEval.run();
 
         verify(webView, never()).evaluateJavascript(any(), any());
     }
 
-    private void runEvalPostedRunnable() throws Exception {
+    private Runnable postEval() throws Exception {
         setField("context", mock(AppCompatActivity.class));
-        try (
-            MockedConstruction<Handler> ignored = mockConstruction(Handler.class, (handler, context) ->
-                when(handler.post(any())).thenAnswer((invocation) -> {
-                    invocation.<Runnable>getArgument(0).run();
-                    return true;
-                })
-            )
-        ) {
+        try (MockedConstruction<Handler> handlers = mockConstruction(Handler.class)) {
             bridge.eval("js", null);
+
+            ArgumentCaptor<Runnable> runnable = ArgumentCaptor.forClass(Runnable.class);
+            verify(handlers.constructed().get(0)).post(runnable.capture());
+            return runnable.getValue();
         }
     }
 
