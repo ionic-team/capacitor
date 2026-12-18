@@ -36,7 +36,7 @@ public class CordovaPlugin extends Plugin implements CordovaBridgeConfig {
 
         cordovaInterface = new MockCordovaInterfaceImpl(getActivity());
 
-        MockCordovaWebViewImpl mockWebView = new MockCordovaWebViewImpl(getActivity().getApplicationContext());
+        MockCordovaWebViewImpl mockWebView = new MockCordovaWebViewImpl(getActivity().getApplicationContext(), bridge::isWebViewDestroyed);
         mockWebView.init(cordovaInterface, pluginEntries, preferences, bridge.getWebView());
         webView = mockWebView;
         PluginManager pluginManager = mockWebView.getPluginManager();
