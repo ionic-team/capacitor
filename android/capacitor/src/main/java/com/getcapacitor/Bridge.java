@@ -11,10 +11,10 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.view.View;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.ValueCallback;
@@ -35,8 +35,6 @@ import androidx.webkit.WebViewFeature;
 import com.getcapacitor.android.R;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
-import com.getcapacitor.cordova.MockCordovaInterfaceImpl;
-import com.getcapacitor.cordova.MockCordovaWebViewImpl;
 import com.getcapacitor.util.HostMask;
 import com.getcapacitor.util.InternalUtils;
 import com.getcapacitor.util.PermissionHelper;
@@ -55,11 +53,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.apache.cordova.ConfigXmlParser;
-import org.apache.cordova.CordovaPreferences;
-import org.apache.cordova.CordovaWebView;
-import org.apache.cordova.PluginEntry;
-import org.apache.cordova.PluginManager;
 import org.json.JSONException;
 
 /**
@@ -87,6 +80,7 @@ public class Bridge {
     private static final String LAST_BINARY_VERSION_CODE = "lastBinaryVersionCode";
     private static final String LAST_BINARY_VERSION_NAME = "lastBinaryVersionName";
     private static final String MINIMUM_ANDROID_WEBVIEW_ERROR = "System WebView is not supported";
+    private static final List<String> DISABLEABLE_PLUGINS = Arrays.asList("CapacitorCookies", "CapacitorHttp", "SystemBars");
 
     // The name of the directory we use to look for index.html and the rest of our web assets
     public static final String DEFAULT_WEB_ASSET_DIR = "public";
@@ -95,11 +89,6 @@ public class Bridge {
     public static final String CAPACITOR_FILE_START = "/_capacitor_file_";
     public static final String CAPACITOR_CONTENT_START = "/_capacitor_content_";
     public static final String CAPACITOR_HTTP_INTERCEPTOR_START = "/_capacitor_http_interceptor_";
-
-    /** @deprecated CAPACITOR_HTTPS_INTERCEPTOR_START is no longer required. All proxied requests are handled via CAPACITOR_HTTP_INTERCEPTOR_START instead */
-    @Deprecated
-    public static final String CAPACITOR_HTTPS_INTERCEPTOR_START = "/_capacitor_https_interceptor_";
-
     public static final String CAPACITOR_HTTP_INTERCEPTOR_URL_PARAM = "u";
 
     public static final int DEFAULT_ANDROID_WEBVIEW_VERSION = 60;
@@ -115,6 +104,7 @@ public class Bridge {
     // A reference to the containing Fragment if used
     private final Fragment fragment;
     private WebViewLocalServer localServer;
+    private DisplayFeatures displayFeatures;
     private String localUrl;
     private String appUrl;
     private String appUrlConfig;
@@ -125,9 +115,7 @@ public class Bridge {
     private Boolean canInjectJS = true;
     // A reference to the main WebView for the app
     private final WebView webView;
-    public final MockCordovaInterfaceImpl cordovaInterface;
-    private CordovaWebView cordovaWebView;
-    private CordovaPreferences preferences;
+    private volatile boolean webViewDestroyed = false;
     private BridgeWebViewClient webViewClient;
     private App app;
 
@@ -146,6 +134,8 @@ public class Bridge {
 
     // A map of Plugin Id's to PluginHandle's
     private Map<String, PluginHandle> plugins = new HashMap<>();
+
+    private Map<String, MessageHandler.Interceptor> interceptors = new HashMap<>();
 
     // Stored plugin calls that we're keeping around to call again someday
     private Map<String, PluginCall> savedCalls = new HashMap<>();
@@ -169,26 +159,6 @@ public class Bridge {
     // A pre-determined path to load the bridge
     private ServerPath serverPath;
 
-    /**
-     * Create the Bridge with a reference to the main {@link Activity} for the
-     * app, and a reference to the {@link WebView} our app will use.
-     * @param context
-     * @param webView
-     * @deprecated Use {@link Bridge.Builder} to create Bridge instances
-     */
-    @Deprecated
-    public Bridge(
-        AppCompatActivity context,
-        WebView webView,
-        List<Class<? extends Plugin>> initialPlugins,
-        MockCordovaInterfaceImpl cordovaInterface,
-        PluginManager pluginManager,
-        CordovaPreferences preferences,
-        CapConfig config
-    ) {
-        this(context, null, null, webView, initialPlugins, new ArrayList<>(), cordovaInterface, pluginManager, preferences, config);
-    }
-
     private Bridge(
         AppCompatActivity context,
         ServerPath serverPath,
@@ -196,9 +166,6 @@ public class Bridge {
         WebView webView,
         List<Class<? extends Plugin>> initialPlugins,
         List<Plugin> pluginInstances,
-        MockCordovaInterfaceImpl cordovaInterface,
-        PluginManager pluginManager,
-        CordovaPreferences preferences,
         CapConfig config
     ) {
         this.app = new App();
@@ -209,8 +176,6 @@ public class Bridge {
         this.webViewClient = new BridgeWebViewClient(this);
         this.initialPlugins = initialPlugins;
         this.pluginInstances = pluginInstances;
-        this.cordovaInterface = cordovaInterface;
-        this.preferences = preferences;
 
         // Start our plugin execution threads and handlers
         handlerThread.start();
@@ -218,11 +183,10 @@ public class Bridge {
 
         this.config = config != null ? config : CapConfig.loadDefault(getActivity());
         Logger.init(this.config);
-
         // Initialize web view and message handler for it
         this.initWebView();
         this.setAllowedOriginRules();
-        this.msgHandler = new MessageHandler(this, webView, pluginManager);
+        this.msgHandler = new MessageHandler(this, webView);
 
         // Grab any intent info that our app was launched with
         Intent intent = context.getIntent();
@@ -263,13 +227,22 @@ public class Bridge {
 
         // Start the local web server
         JSInjector injector = getJSInjector();
+        String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
+        if (config.isDisplayFeaturesPolyfillEnabled()) {
+            installDisplayFeatures(allowedOrigin);
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
-            try {
-                WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), Collections.singleton(allowedOrigin));
-                injector = null;
-            } catch (IllegalArgumentException ex) {
-                Logger.warn("Invalid url, using fallback");
+            // Every origin the message listener accepts gets the bridge script (#8661). If WebView rejects one of
+            // those rules (the listener then falls back too), keep the app origin alone, as before.
+            List<Set<String>> originRules = Arrays.asList(allowedOriginRules, Collections.singleton(allowedOrigin));
+            for (Set<String> rules : originRules) {
+                try {
+                    WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), rules);
+                    injector = null;
+                    break;
+                } catch (IllegalArgumentException ex) {
+                    Logger.warn("Invalid url, using fallback");
+                }
             }
         }
         localServer = new WebViewLocalServer(context, this, injector, authorities, html5mode);
@@ -327,66 +300,41 @@ public class Bridge {
 
     @SuppressLint("WebViewApiAvailability")
     public boolean isMinimumWebViewInstalled() {
-        PackageManager pm = getContext().getPackageManager();
-
-        // Check getCurrentWebViewPackage() directly if above Android 8
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            PackageInfo info = WebView.getCurrentWebViewPackage();
-            Pattern pattern = Pattern.compile("(\\d+)");
-            Matcher matcher = pattern.matcher(info.versionName);
-            if (matcher.find()) {
-                String majorVersionStr = matcher.group(0);
-                int majorVersion = Integer.parseInt(majorVersionStr);
-                if (info.packageName.equals("com.huawei.webview")) {
-                    return majorVersion >= config.getMinHuaweiWebViewVersion();
-                }
-                return majorVersion >= config.getMinWebViewVersion();
-            } else {
-                return false;
+        PackageInfo info = WebView.getCurrentWebViewPackage();
+        Pattern pattern = Pattern.compile("(\\d+)");
+        Matcher matcher = pattern.matcher(info.versionName);
+        if (matcher.find()) {
+            String majorVersionStr = matcher.group(0);
+            int majorVersion = Integer.parseInt(majorVersionStr);
+            if (info.packageName.equals("com.huawei.webview")) {
+                return majorVersion >= config.getMinHuaweiWebViewVersion();
             }
-        }
-
-        // Otherwise manually check WebView versions
-        try {
-            PackageInfo info = InternalUtils.getPackageInfo(pm, "com.android.chrome");
-            String majorVersionStr = info.versionName.split("\\.")[0];
-            int majorVersion = Integer.parseInt(majorVersionStr);
             return majorVersion >= config.getMinWebViewVersion();
-        } catch (Exception ex) {
-            Logger.warn("Unable to get package info for 'com.google.android.webview'" + ex.toString());
+        } else {
+            return false;
         }
-
-        try {
-            PackageInfo info = InternalUtils.getPackageInfo(pm, "com.android.webview");
-            String majorVersionStr = info.versionName.split("\\.")[0];
-            int majorVersion = Integer.parseInt(majorVersionStr);
-            return majorVersion >= config.getMinWebViewVersion();
-        } catch (Exception ex) {
-            Logger.warn("Unable to get package info for 'com.android.webview'" + ex.toString());
-        }
-
-        final int amazonFireMajorWebViewVersion = extractWebViewMajorVersion(pm, "com.amazon.webview.chromium");
-        if (amazonFireMajorWebViewVersion >= config.getMinWebViewVersion()) {
-            return true;
-        }
-
-        // Could not detect any webview, return false
-        return false;
     }
 
-    private int extractWebViewMajorVersion(final PackageManager pm, final String webViewPackageName) {
-        try {
-            final PackageInfo info = InternalUtils.getPackageInfo(pm, webViewPackageName);
-            final String majorVersionStr = info.versionName.split("\\.")[0];
-            final int majorVersion = Integer.parseInt(majorVersionStr);
-            return majorVersion;
-        } catch (Exception ex) {
-            Logger.warn(String.format("Unable to get package info for '%s' with err '%s'", webViewPackageName, ex));
-        }
-        return 0;
+    /**
+     * Whether the path targets the local file or content proxy routes.
+     */
+    static boolean isLocalFilePath(String path) {
+        return path != null && (path.startsWith(CAPACITOR_FILE_START) || path.startsWith(CAPACITOR_CONTENT_START));
+    }
+
+    /**
+     * Whether the path targets one of the internal proxy routes (file, content, http interceptor).
+     */
+    static boolean isInternalProxyPath(String path) {
+        return isLocalFilePath(path) || (path != null && path.startsWith(CAPACITOR_HTTP_INTERCEPTOR_START));
     }
 
     public boolean launchIntent(Uri url) {
+        // The proxy routes return data at the app origin, so block navigating to them before plugins can allow it.
+        if (isInternalProxyPath(url.getPath())) {
+            return true;
+        }
+
         /*
          * Give plugins the chance to handle the url
          */
@@ -404,11 +352,7 @@ public class Bridge {
             return false;
         }
 
-        Uri appUri = Uri.parse(appUrl);
-        if (
-            !(appUri.getHost().equals(url.getHost()) && url.getScheme().equals(appUri.getScheme())) &&
-            !appAllowNavigationMask.matches(url.getHost())
-        ) {
+        if (!isAllowedOrigin(url)) {
             try {
                 Intent openIntent = new Intent(Intent.ACTION_VIEW, url);
                 getContext().startActivity(openIntent);
@@ -418,6 +362,48 @@ public class Bridge {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether a URL or origin is one the app may load: the app's own scheme and host, or an allowNavigation host.
+     * @param origin the URL or origin to check
+     * @return true if the app may load it
+     */
+    boolean isAllowedOrigin(Uri origin) {
+        Uri appUri = Uri.parse(appUrl);
+        return (
+            origin != null &&
+            ((appUri.getHost().equals(origin.getHost()) && appUri.getScheme().equals(origin.getScheme())) ||
+                appAllowNavigationMask.matches(origin.getHost()))
+        );
+    }
+
+    /**
+     * Whether an origin may use the camera and microphone: the app's own origin (scheme, host and port), or an
+     * allowNavigation host over https, like the bridge message listener accepts.
+     * @param origin the requesting origin
+     * @return true if the origin is trusted
+     */
+    boolean isTrustedOrigin(Uri origin) {
+        return isTrustedOrigin(Uri.parse(appUrl), appAllowNavigationMask, origin);
+    }
+
+    static boolean isTrustedOrigin(Uri appUri, HostMask allowNavigation, Uri origin) {
+        if (origin == null || origin.getHost() == null) {
+            return false;
+        }
+        boolean isAppOrigin =
+            appUri.getScheme().equals(origin.getScheme()) &&
+            appUri.getHost().equals(origin.getHost()) &&
+            effectivePort(appUri) == effectivePort(origin);
+        return isAppOrigin || ("https".equals(origin.getScheme()) && allowNavigation.matches(origin.getHost()));
+    }
+
+    private static int effectivePort(Uri uri) {
+        if (uri.getPort() != -1) {
+            return uri.getPort();
+        }
+        return "https".equals(uri.getScheme()) ? 443 : "http".equals(uri.getScheme()) ? 80 : -1;
     }
 
     private boolean isNewBinary() {
@@ -434,7 +420,7 @@ public class Bridge {
             PackageManager pm = getContext().getPackageManager();
             PackageInfo pInfo = InternalUtils.getPackageInfo(pm, getContext().getPackageName());
             versionCode = Integer.toString((int) PackageInfoCompat.getLongVersionCode(pInfo));
-            versionName = pInfo.versionName;
+            versionName = pInfo.versionName != null ? pInfo.versionName : "";
         } catch (Exception ex) {
             Logger.error("Unable to get package info", ex);
         }
@@ -450,12 +436,28 @@ public class Bridge {
         return false;
     }
 
-    public boolean isDeployDisabled() {
-        return preferences.getBoolean("DisableDeploy", false);
+    private Plugin cordova() {
+        PluginHandle handle = getPlugin("__CordovaPlugin");
+        if (handle != null) {
+            return handle.getInstance();
+        }
+        return null;
     }
 
     public boolean shouldKeepRunning() {
-        return preferences.getBoolean("KeepRunning", true);
+        Plugin cordova = this.cordova();
+        if (cordova instanceof CordovaBridgeConfig) {
+            return ((CordovaBridgeConfig) cordova).shouldKeepRunning();
+        }
+        return false;
+    }
+
+    public boolean isDeployDisabled() {
+        Plugin cordova = this.cordova();
+        if (cordova instanceof CordovaBridgeConfig) {
+            return ((CordovaBridgeConfig) cordova).isDeployDisabled();
+        }
+        return false;
     }
 
     public void handleAppUrlLoadError(Exception ex) {
@@ -472,10 +474,6 @@ public class Bridge {
 
     public boolean isDevMode() {
         return (getActivity().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-    }
-
-    protected void setCordovaWebView(CordovaWebView cordovaWebView) {
-        this.cordovaWebView = cordovaWebView;
     }
 
     /**
@@ -567,6 +565,14 @@ public class Bridge {
         return this.config;
     }
 
+    public MessageHandler.Interceptor getCallInterceptor(String type) {
+        return this.interceptors.get(type);
+    }
+
+    public void registerInterceptor(String type, MessageHandler.Interceptor interceptor) {
+        this.interceptors.put(type, interceptor);
+    }
+
     public void reset() {
         savedCalls = new HashMap<>();
         for (PluginHandle handle : this.plugins.values()) {
@@ -628,11 +634,11 @@ public class Bridge {
             try {
                 URL appUrlObject = new URL(appUrlConfig);
                 authorities.add(appUrlObject.getAuthority());
+                localUrl = appUrlObject.getProtocol() + "://" + appUrlObject.getAuthority();
             } catch (Exception ex) {
                 Logger.error("Provided server url is invalid: " + ex.getMessage());
                 return;
             }
-            localUrl = appUrlConfig;
             appUrl = appUrlConfig;
         } else {
             appUrl = localUrl;
@@ -682,17 +688,6 @@ public class Bridge {
         }
     }
 
-    @SuppressWarnings("deprecation")
-    private String getLegacyPluginName(Class<? extends Plugin> pluginClass) {
-        NativePlugin legacyPluginAnnotation = pluginClass.getAnnotation(NativePlugin.class);
-        if (legacyPluginAnnotation == null) {
-            Logger.error("Plugin doesn't have the @CapacitorPlugin annotation. Please add it");
-            return null;
-        }
-
-        return legacyPluginAnnotation.name();
-    }
-
     /**
      * Register a plugin class
      * @param pluginClass a class inheriting from Plugin
@@ -700,7 +695,10 @@ public class Bridge {
     public void registerPlugin(Class<? extends Plugin> pluginClass) {
         String pluginId = pluginId(pluginClass);
         if (pluginId == null) return;
-
+        if (isDisabled(pluginId)) {
+            Logger.debug("Not registering disabled plugin: " + pluginId);
+            return;
+        }
         try {
             this.plugins.put(pluginId, new PluginHandle(this, pluginClass));
         } catch (InvalidPluginException ex) {
@@ -714,12 +712,20 @@ public class Bridge {
         Class<? extends Plugin> clazz = plugin.getClass();
         String pluginId = pluginId(clazz);
         if (pluginId == null) return;
-
+        if (isDisabled(pluginId)) {
+            Logger.debug("Not registering disabled plugin: " + pluginId);
+            return;
+        }
         try {
             this.plugins.put(pluginId, new PluginHandle(this, plugin));
         } catch (InvalidPluginException ex) {
             logInvalidPluginException(clazz);
         }
+    }
+
+    // Only built-in plugins with their own config section can be disabled; leave npm plugins out with includePlugins.
+    private boolean isDisabled(String pluginId) {
+        return DISABLEABLE_PLUGINS.contains(pluginId) && config.getPluginConfiguration(pluginId).getBoolean("disabled", false);
     }
 
     private String pluginId(Class<? extends Plugin> clazz) {
@@ -735,20 +741,17 @@ public class Bridge {
     }
 
     private String pluginName(Class<? extends Plugin> clazz) {
-        String pluginName;
         CapacitorPlugin pluginAnnotation = clazz.getAnnotation(CapacitorPlugin.class);
         if (pluginAnnotation == null) {
-            pluginName = this.getLegacyPluginName(clazz);
-        } else {
-            pluginName = pluginAnnotation.name();
+            Logger.error("Plugin doesn't have the @CapacitorPlugin annotation. Please add it");
+            return null;
         }
-
-        return pluginName;
+        return pluginAnnotation.name();
     }
 
     private void logInvalidPluginException(Class<? extends Plugin> clazz) {
         Logger.error(
-            "NativePlugin " +
+            "Plugin " +
                 clazz.getName() +
                 " is invalid. Ensure the @CapacitorPlugin annotation exists on the plugin class and" +
                 " the class extends Plugin"
@@ -756,7 +759,7 @@ public class Bridge {
     }
 
     private void logPluginLoadException(Class<? extends Plugin> clazz, Exception ex) {
-        Logger.error("NativePlugin " + clazz.getName() + " failed to load", ex);
+        Logger.error("Plugin " + clazz.getName() + " failed to load", ex);
     }
 
     public PluginHandle getPlugin(String pluginId) {
@@ -770,37 +773,15 @@ public class Bridge {
      * @return
      */
     @Deprecated
-    @SuppressWarnings("deprecation")
     public PluginHandle getPluginWithRequestCode(int requestCode) {
         for (PluginHandle handle : this.plugins.values()) {
-            int[] requestCodes;
-
             CapacitorPlugin pluginAnnotation = handle.getPluginAnnotation();
             if (pluginAnnotation == null) {
-                // Check for legacy plugin annotation, @NativePlugin
-                NativePlugin legacyPluginAnnotation = handle.getLegacyPluginAnnotation();
-                if (legacyPluginAnnotation == null) {
-                    continue;
-                }
-
-                if (legacyPluginAnnotation.permissionRequestCode() == requestCode) {
+                continue;
+            }
+            for (int rc : pluginAnnotation.requestCodes()) {
+                if (rc == requestCode) {
                     return handle;
-                }
-
-                requestCodes = legacyPluginAnnotation.requestCodes();
-
-                for (int rc : requestCodes) {
-                    if (rc == requestCode) {
-                        return handle;
-                    }
-                }
-            } else {
-                requestCodes = pluginAnnotation.requestCodes();
-
-                for (int rc : requestCodes) {
-                    if (rc == requestCode) {
-                        return handle;
-                    }
                 }
             }
         }
@@ -1016,7 +997,9 @@ public class Bridge {
      */
     private JSInjector getJSInjector() {
         try {
-            String globalJS = JSExport.getGlobalJS(context, config.isLoggingEnabled(), isDevMode());
+            boolean cookiesEnabled = config.getPluginConfiguration("CapacitorCookies").isPatchEnabled();
+            boolean httpEnabled = config.getPluginConfiguration("CapacitorHttp").isPatchEnabled();
+            String globalJS = JSExport.getGlobalJS(context, config.isLoggingEnabled(), isDevMode(), cookiesEnabled, httpEnabled);
             String bridgeJS = JSExport.getBridgeJS(context);
             String pluginJS = JSExport.getPluginJS(plugins.values());
             String cordovaJS = JSExport.getCordovaJS(context);
@@ -1033,6 +1016,20 @@ public class Bridge {
             Logger.error("Unable to export Capacitor JS. App will not function!", ex);
         }
         return null;
+    }
+
+    private void installDisplayFeatures(String allowedOrigin) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try {
+                String script = JSExport.getDisplayFeaturesJS(context);
+                WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton(allowedOrigin));
+                displayFeatures = new DisplayFeatures(context, webView);
+            } catch (JSExportException | IllegalArgumentException ex) {
+                Logger.error("Unable to install the Display Features polyfill", ex);
+            }
+        } else {
+            Logger.warn("Display Features polyfill not installed: this WebView does not support document start scripts");
+        }
     }
 
     /**
@@ -1106,18 +1103,8 @@ public class Bridge {
         }
     }
 
-    @Deprecated
-    @SuppressWarnings("deprecation")
-    public void startActivityForPluginWithResult(PluginCall call, Intent intent, int requestCode) {
-        Logger.debug("Starting activity for result");
-
-        pluginCallForLastActivity = call;
-
-        getActivity().startActivityForResult(intent, requestCode);
-    }
-
     /**
-     * Check for legacy Capacitor or Cordova plugins that may have registered to handle a permission
+     * Check for Cordova plugins that may have registered to handle a permission
      * request, and handle them if so. If not handled, false is returned.
      *
      * @param requestCode the code that was requested
@@ -1132,18 +1119,15 @@ public class Bridge {
         if (plugin == null) {
             boolean permissionHandled = false;
             Logger.debug("Unable to find a Capacitor plugin to handle permission requestCode, trying Cordova plugins " + requestCode);
-            try {
-                permissionHandled = cordovaInterface.handlePermissionResult(requestCode, permissions, grantResults);
-            } catch (JSONException e) {
-                Logger.debug("Error on Cordova plugin permissions request " + e.getMessage());
-            }
-            return permissionHandled;
-        }
+            PluginHandle cordovaHandle = getPlugin("__CordovaPlugin");
 
-        // Call deprecated method if using deprecated NativePlugin annotation
-        if (plugin.getPluginAnnotation() == null) {
-            plugin.getInstance().handleRequestPermissionsResult(requestCode, permissions, grantResults);
-            return true;
+            if (cordovaHandle != null) {
+                Plugin cordovaPlugin = cordovaHandle.getInstance();
+                cordovaPlugin.handleRequestPermissionsResult(requestCode, permissions, grantResults);
+                permissionHandled = cordovaPlugin.hasDefinedRequiredPermissions();
+            }
+
+            return permissionHandled;
         }
 
         return false;
@@ -1214,45 +1198,51 @@ public class Bridge {
     protected Map<String, PermissionState> getPermissionStates(Plugin plugin) {
         Map<String, PermissionState> permissionsResults = new HashMap<>();
         CapacitorPlugin annotation = plugin.getPluginHandle().getPluginAnnotation();
-        for (Permission perm : annotation.permissions()) {
-            // If a permission is defined with no permission constants, return GRANTED for it.
-            // Otherwise, get its true state.
-            if (perm.strings().length == 0 || (perm.strings().length == 1 && perm.strings()[0].isEmpty())) {
-                String key = perm.alias();
-                if (!key.isEmpty()) {
-                    PermissionState existingResult = permissionsResults.get(key);
+        if (annotation != null) {
+            for (Permission perm : annotation.permissions()) {
+                // If a permission is defined with no permission constants, return GRANTED for it.
+                // Otherwise, get its true state.
+                if (perm.strings().length == 0 || (perm.strings().length == 1 && perm.strings()[0].isEmpty())) {
+                    String key = perm.alias();
+                    if (!key.isEmpty()) {
+                        PermissionState existingResult = permissionsResults.get(key);
 
-                    // auto set permission state to GRANTED if the alias is empty.
-                    if (existingResult == null) {
-                        permissionsResults.put(key, PermissionState.GRANTED);
-                    }
-                }
-            } else {
-                for (String permString : perm.strings()) {
-                    String key = perm.alias().isEmpty() ? permString : perm.alias();
-                    PermissionState permissionStatus;
-                    if (ActivityCompat.checkSelfPermission(this.getContext(), permString) == PackageManager.PERMISSION_GRANTED) {
-                        permissionStatus = PermissionState.GRANTED;
-                    } else {
-                        permissionStatus = PermissionState.PROMPT;
-
-                        // Check if there is a cached permission state for the "Never ask again" state
-                        SharedPreferences prefs = getContext().getSharedPreferences(PERMISSION_PREFS_NAME, Activity.MODE_PRIVATE);
-                        String state = prefs.getString(permString, null);
-
-                        if (state != null) {
-                            permissionStatus = PermissionState.byState(state);
+                        // auto set permission state to GRANTED if the alias is empty.
+                        if (existingResult == null) {
+                            permissionsResults.put(key, PermissionState.GRANTED);
                         }
                     }
+                } else {
+                    for (String permString : perm.strings()) {
+                        String key = perm.alias().isEmpty() ? permString : perm.alias();
+                        PermissionState permissionStatus;
+                        if (ActivityCompat.checkSelfPermission(this.getContext(), permString) == PackageManager.PERMISSION_GRANTED) {
+                            permissionStatus = PermissionState.GRANTED;
+                        } else {
+                            permissionStatus = PermissionState.PROMPT;
 
-                    PermissionState existingResult = permissionsResults.get(key);
+                            // Check if there is a cached permission state for the "Never ask again" state
+                            SharedPreferences prefs = getContext().getSharedPreferences(PERMISSION_PREFS_NAME, Activity.MODE_PRIVATE);
+                            String state = prefs.getString(permString, null);
 
-                    // multiple permissions with the same alias must all be true, otherwise all false.
-                    if (existingResult == null || existingResult == PermissionState.GRANTED) {
-                        permissionsResults.put(key, permissionStatus);
+                            if (state != null) {
+                                permissionStatus = PermissionState.byState(state);
+                            }
+                        }
+
+                        PermissionState existingResult = permissionsResults.get(key);
+
+                        // multiple permissions with the same alias must all be true, otherwise all false.
+                        if (existingResult == null || existingResult == PermissionState.GRANTED) {
+                            permissionsResults.put(key, permissionStatus);
+                        }
                     }
                 }
             }
+        } else {
+            Logger.warn(
+                String.format("getPermissionStates: missing @CapacitorPlugin annotation for plugin %s", plugin.getPluginHandle().getId())
+            );
         }
 
         return permissionsResults;
@@ -1271,24 +1261,17 @@ public class Bridge {
 
         if (plugin == null || plugin.getInstance() == null) {
             Logger.debug("Unable to find a Capacitor plugin to handle requestCode, trying Cordova plugins " + requestCode);
-            return cordovaInterface.onActivityResult(requestCode, resultCode, data);
-        }
-
-        // deprecated, to be removed
-        PluginCall lastCall = plugin.getInstance().getSavedCall();
-
-        // If we don't have a saved last call (because our app was killed and restarted, for example),
-        // Then we should see if we have any saved plugin call information and generate a new,
-        // "dangling" plugin call (a plugin call that doesn't have a corresponding web callback)
-        // and then send that to the plugin
-        if (lastCall == null && pluginCallForLastActivity != null) {
-            plugin.getInstance().saveCall(pluginCallForLastActivity);
+            PluginHandle cordovaHandle = getPlugin("__CordovaPlugin");
+            if (cordovaHandle != null) {
+                Plugin cordovaPlugin = cordovaHandle.getInstance();
+                cordovaPlugin.handleOnActivityResult(requestCode, resultCode, data);
+                // This is a bit hacky but required to return the boolean out of the cordova interface
+                return cordovaPlugin.hasRequiredPermissions();
+            }
+            return false;
         }
 
         plugin.getInstance().handleOnActivityResult(requestCode, resultCode, data);
-
-        // Clear the plugin call we may have re-hydrated on app launch
-        pluginCallForLastActivity = null;
 
         return true;
     }
@@ -1300,10 +1283,6 @@ public class Bridge {
     public void onNewIntent(Intent intent) {
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnNewIntent(intent);
-        }
-
-        if (cordovaWebView != null) {
-            cordovaWebView.onNewIntent(intent);
         }
     }
 
@@ -1330,12 +1309,11 @@ public class Bridge {
      * Handle onStart lifecycle event and notify the plugins
      */
     public void onStart() {
+        if (displayFeatures != null) {
+            displayFeatures.start();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStart();
-        }
-
-        if (cordovaWebView != null) {
-            cordovaWebView.handleStart();
         }
     }
 
@@ -1346,10 +1324,6 @@ public class Bridge {
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnResume();
         }
-
-        if (cordovaWebView != null) {
-            cordovaWebView.handleResume(this.shouldKeepRunning());
-        }
     }
 
     /**
@@ -1359,23 +1333,17 @@ public class Bridge {
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnPause();
         }
-
-        if (cordovaWebView != null) {
-            boolean keepRunning = this.shouldKeepRunning() || cordovaInterface.getActivityResultCallback() != null;
-            cordovaWebView.handlePause(keepRunning);
-        }
     }
 
     /**
      * Handle onStop lifecycle event and notify the plugins
      */
     public void onStop() {
+        if (displayFeatures != null) {
+            displayFeatures.stop();
+        }
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnStop();
-        }
-
-        if (cordovaWebView != null) {
-            cordovaWebView.handleStop();
         }
     }
 
@@ -1389,15 +1357,47 @@ public class Bridge {
 
         handlerThread.quitSafely();
 
-        if (cordovaWebView != null) {
-            cordovaWebView.handleDestroy();
-        }
+        destroyWebViewWhenDetached();
     }
 
     /**
      * Handle onDetachedFromWindow lifecycle event
      */
     public void onDetachedFromWindow() {
+        destroyWebView();
+    }
+
+    /**
+     * The host activity's onDetachedFromWindow does not always follow its onDestroy: not when the
+     * activity is destroyed before its window was added, nor when a recreated activity takes the
+     * window over. A WebView can't be destroyed while it is still attached, so destroy it now if it
+     * is in no window, or once it leaves the window. Otherwise its page keeps running.
+     */
+    private void destroyWebViewWhenDetached() {
+        if (!webView.isAttachedToWindow()) {
+            destroyWebView();
+            return;
+        }
+
+        webView.addOnAttachStateChangeListener(
+            new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(@NonNull View view) {}
+
+                @Override
+                public void onViewDetachedFromWindow(@NonNull View view) {
+                    view.removeOnAttachStateChangeListener(this);
+                    destroyWebView();
+                }
+            }
+        );
+    }
+
+    private void destroyWebView() {
+        if (webViewDestroyed) {
+            return;
+        }
+        webViewDestroyed = true;
         webView.removeAllViews();
         webView.destroy();
     }
@@ -1578,48 +1578,53 @@ public class Bridge {
 
         public Bridge create() {
             // Cordova initialization
-            ConfigXmlParser parser = new ConfigXmlParser();
-            parser.parse(activity.getApplicationContext());
-            CordovaPreferences preferences = parser.getPreferences();
-            preferences.setPreferencesBundle(activity.getIntent().getExtras());
-            List<PluginEntry> pluginEntries = parser.getPluginEntries();
-
-            MockCordovaInterfaceImpl cordovaInterface = new MockCordovaInterfaceImpl(activity);
-            if (instanceState != null) {
-                cordovaInterface.restoreInstanceState(instanceState);
-            }
-
             WebView webView = this.fragment != null ? fragment.getView().findViewById(R.id.webview) : activity.findViewById(R.id.webview);
-            MockCordovaWebViewImpl mockWebView = new MockCordovaWebViewImpl(activity.getApplicationContext());
-            mockWebView.init(cordovaInterface, pluginEntries, preferences, webView);
-            PluginManager pluginManager = mockWebView.getPluginManager();
-            cordovaInterface.onCordovaInit(pluginManager);
 
             // Bridge initialization
-            Bridge bridge = new Bridge(
-                activity,
-                serverPath,
-                fragment,
-                webView,
-                plugins,
-                pluginInstances,
-                cordovaInterface,
-                pluginManager,
-                preferences,
-                config
-            );
+            Bridge bridge = new Bridge(activity, serverPath, fragment, webView, plugins, pluginInstances, config);
 
             if (webView instanceof CapacitorWebView capacitorWebView) {
                 capacitorWebView.setBridge(bridge);
             }
 
-            bridge.setCordovaWebView(mockWebView);
             bridge.setWebViewListeners(webViewListeners);
             bridge.setRouteProcessor(routeProcessor);
 
             if (instanceState != null) {
+                PluginHandle maybeCordova = bridge.getPlugin("__CordovaPlugin");
+                if (maybeCordova != null) {
+                    maybeCordova.getInstance().restoreState(instanceState);
+                }
                 bridge.restoreInstanceState(instanceState);
             }
+
+            bridge.registerInterceptor("message", (postData) -> {
+                try {
+                    String callbackId = postData.getString("callbackId");
+                    String pluginId = postData.getString("pluginId");
+                    String methodName = postData.getString("methodName");
+                    JSObject methodData = postData.getJSObject("options", new JSObject());
+
+                    Logger.verbose(
+                        Logger.tags("Plugin"),
+                        "To native (Capacitor plugin): callbackId: " +
+                            callbackId +
+                            ", pluginId: " +
+                            pluginId +
+                            ", methodName: " +
+                            methodName
+                    );
+
+                    PluginCall call = new PluginCall(bridge.msgHandler, pluginId, callbackId, methodName, methodData);
+                    bridge.callPluginMethod(pluginId, methodName, call);
+                } catch (JSONException e) {
+                    Logger.error(e.getMessage());
+                }
+            });
+
+            bridge.registerInterceptor("js.error", (postData) -> {
+                Logger.error("JavaScript Error: " + postData.toString());
+            });
 
             return bridge;
         }

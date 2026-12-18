@@ -18,7 +18,7 @@ import { CapacitorException } from './src/util';
 // eslint-disable-next-line
 let dummy = {};
 
-const readFileAsBase64 = (file: File): Promise<string> =>
+const readFileAsBase64 = (file: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -29,6 +29,15 @@ const readFileAsBase64 = (file: File): Promise<string> =>
 
     reader.readAsBinaryString(file);
   });
+
+const uint8ArrayToBase64 = (bytes: Uint8Array): string => {
+  const chunkSize = 0x8000;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize) as unknown as number[]));
+  }
+  return btoa(chunks.join(''));
+};
 
 const convertFormData = async (formData: FormData): Promise<any> => {
   const newFormData: CapFormDataEntry[] = [];
@@ -55,11 +64,16 @@ const convertBody = async (
   body: Document | XMLHttpRequestBodyInit | ReadableStream<any> | undefined,
   contentType?: string,
 ): Promise<any> => {
-  if (body instanceof ReadableStream || body instanceof Uint8Array) {
-    let encodedData;
-    if (body instanceof ReadableStream) {
+  const isReadableStream = typeof ReadableStream !== 'undefined' && body instanceof ReadableStream;
+  if (isReadableStream || body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+    let encodedData: Uint8Array;
+    if (body instanceof ArrayBuffer) {
+      encodedData = new Uint8Array(body);
+    } else if (ArrayBuffer.isView(body)) {
+      encodedData = new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+    } else {
       const reader = body.getReader();
-      const chunks: any[] = [];
+      const chunks: Uint8Array[] = [];
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -72,32 +86,11 @@ const convertBody = async (
         position += chunk.length;
       }
       encodedData = concatenated;
-    } else {
-      encodedData = body;
-    }
-
-    let data = new TextDecoder().decode(encodedData);
-    let type;
-    if (contentType === 'application/json') {
-      try {
-        data = JSON.parse(data);
-      } catch (ignored) {
-        // ignore
-      }
-      type = 'json';
-    } else if (contentType === 'multipart/form-data') {
-      type = 'formData';
-    } else if (contentType?.startsWith('image')) {
-      type = 'image';
-    } else if (contentType === 'application/octet-stream') {
-      type = 'binary';
-    } else {
-      type = 'text';
     }
 
     return {
-      data,
-      type,
+      data: uint8ArrayToBase64(encodedData),
+      type: 'file',
       headers: { 'Content-Type': contentType || 'application/octet-stream' },
     };
   } else if (body instanceof URLSearchParams) {
@@ -110,12 +103,12 @@ const convertBody = async (
       data: await convertFormData(body),
       type: 'formData',
     };
-  } else if (body instanceof File) {
+  } else if (typeof Blob !== 'undefined' && body instanceof Blob) {
     const fileData = await readFileAsBase64(body);
     return {
       data: fileData,
       type: 'file',
-      headers: { 'Content-Type': body.type },
+      headers: { 'Content-Type': body.type || contentType || 'application/octet-stream' },
     };
   }
 
@@ -370,19 +363,12 @@ const initBridge = (w: any): void => {
           msg = JSON.stringify(msg);
         }
         return String(msg);
-      } catch (e) {
+      } catch {
         return '';
       }
     };
 
     const platform = getPlatformId(win);
-
-    if (platform == 'android' && typeof win.CapacitorSystemBarsAndroidInterface !== 'undefined') {
-      // add DOM ready listener for System Bars
-      document.addEventListener('DOMContentLoaded', function () {
-        win.CapacitorSystemBarsAndroidInterface.onDOMReady();
-      });
-    }
 
     if (platform == 'android' || platform == 'ios') {
       // patch document.cookie on Android/iOS
@@ -394,15 +380,7 @@ const initBridge = (w: any): void => {
 
       // check if capacitor cookies is disabled before patching
       if (platform === 'ios') {
-        // Use prompt to synchronously get capacitor cookies config.
-        // https://stackoverflow.com/questions/29249132/wkwebview-complex-communication-between-javascript-native-code/49474323#49474323
-
-        const payload = {
-          type: 'CapacitorCookies.isEnabled',
-        };
-
-        const isCookiesEnabled = prompt(JSON.stringify(payload));
-        if (isCookiesEnabled === 'true') {
+        if (win.CapacitorNativeConfig?.cookiesEnabled === true) {
           doPatchCookies = true;
         }
       } else if (typeof win.CapacitorCookiesAndroidInterface !== 'undefined') {
@@ -474,23 +452,10 @@ const initBridge = (w: any): void => {
       let doPatchHttp = false;
 
       // check if capacitor http is disabled before patching
-      if (platform === 'ios') {
-        // Use prompt to synchronously get capacitor http config.
-        // https://stackoverflow.com/questions/29249132/wkwebview-complex-communication-between-javascript-native-code/49474323#49474323
-
-        const payload = {
-          type: 'CapacitorHttp',
-        };
-
-        const isHttpEnabled = prompt(JSON.stringify(payload));
-        if (isHttpEnabled === 'true') {
-          doPatchHttp = true;
-        }
-      } else if (typeof win.CapacitorHttpAndroidInterface !== 'undefined') {
-        const isHttpEnabled = win.CapacitorHttpAndroidInterface.isEnabled();
-        if (isHttpEnabled === true) {
-          doPatchHttp = true;
-        }
+      if (win.CapacitorNativeConfig?.httpEnabled != null) {
+        doPatchHttp = win.CapacitorNativeConfig.httpEnabled === true;
+      } else if (platform === 'android' && typeof win.CapacitorHttpAndroidInterface !== 'undefined') {
+        doPatchHttp = win.CapacitorHttpAndroidInterface.isEnabled() === true;
       }
 
       if (doPatchHttp) {
@@ -532,6 +497,9 @@ const initBridge = (w: any): void => {
 
             if (typeof resource === 'string') {
               return await win.CapacitorWebFetch(createProxyUrl(resource, win), options);
+            } else if (resource instanceof URL) {
+              const modifiedURL = new URL(createProxyUrl(resource.toString(), win));
+              return await win.CapacitorWebFetch(modifiedURL, options);
             } else if (resource instanceof Request) {
               const modifiedRequest = new Request(createProxyUrl(resource.url, win), resource);
               return await win.CapacitorWebFetch(modifiedRequest, options);
@@ -1002,13 +970,26 @@ const initBridge = (w: any): void => {
         if (typeof postToNative === 'function') {
           let callbackId = '-1';
 
+          // native never answers removeListener nor sends `save: false` for a removed listener,
+          // so release those callbacks here, otherwise everything they capture is never freed
+          if (methodName === 'removeListener') {
+            callbacks.delete(options?.callbackId);
+          } else if (methodName === 'removeAllListeners') {
+            callbacks.forEach((stored, id) => {
+              if (stored.pluginName === pluginName && stored.methodName === 'addListener') {
+                callbacks.delete(id);
+              }
+            });
+          }
+
           if (
+            methodName !== 'removeListener' &&
             storedCallback &&
             (typeof storedCallback.callback === 'function' || typeof storedCallback.resolve === 'function')
           ) {
             // store the call for later lookup
             callbackId = String(++callbackIdCount);
-            callbacks.set(callbackId, storedCallback);
+            callbacks.set(callbackId, { ...storedCallback, pluginName, methodName });
           }
 
           const callData = {
@@ -1127,7 +1108,6 @@ const initBridge = (w: any): void => {
       });
     };
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     cap.withPlugin = (_pluginId, _fn) => dummy;
 
     cap.Exception = CapacitorException;
