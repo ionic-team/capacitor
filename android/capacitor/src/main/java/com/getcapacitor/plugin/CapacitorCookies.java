@@ -41,6 +41,10 @@ public class CapacitorCookies extends Plugin {
 
     @JavascriptInterface
     public void setCookie(String domain, String action) {
+        // Every frame can reach this interface (the JS needs isEnabled() first), so it does nothing while the plugin is off.
+        if (!isEnabled()) {
+            return;
+        }
         cookieManager.setCookie(domain, action);
     }
 
