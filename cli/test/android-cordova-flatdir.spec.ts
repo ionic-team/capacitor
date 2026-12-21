@@ -136,3 +136,12 @@ apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
     expect(app).not.toContain('capacitor-cordova-android-plugins');
   });
 });
+
+describe('Cordova plugins Gradle template without Cordova support', () => {
+  it('guards the post-build extras loop when cordova.variables.gradle was not generated', async () => {
+    const plugins = await readFile(PLUGINS_TEMPLATE_GRADLE, 'utf-8');
+
+    expect(plugins).toContain("if (project.hasProperty('cdvPluginPostBuildExtras')) {");
+    expect(plugins).not.toMatch(/^for \(def func : cdvPluginPostBuildExtras\)/m);
+  });
+});
