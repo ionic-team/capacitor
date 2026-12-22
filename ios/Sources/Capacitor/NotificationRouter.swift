@@ -14,16 +14,16 @@ import Foundation
             return UNUserNotificationCenter.current().delegate === self
         }
         set {
+            if !newValue {
+                Self.launchResponseHolder.discard()
+            }
             guard Self.isNotificationCenterAvailable else { return }
             let center = UNUserNotificationCenter.current()
 
             if newValue {
                 center.delegate = self
-            } else {
-                if center.delegate === self || center.delegate === Self.launchResponseHolder {
-                    center.delegate = nil
-                }
-                Self.launchResponseHolder.discard()
+            } else if center.delegate === self || center.delegate === Self.launchResponseHolder {
+                center.delegate = nil
             }
         }
     }

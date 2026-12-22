@@ -24,7 +24,7 @@ class NotificationRouterTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        holder = LaunchResponseHolder()
+        drainMainQueue()
         NotificationRouter.launchResponseHolder.discard()
     }
 
@@ -103,5 +103,62 @@ class NotificationRouterTests: XCTestCase {
         router.deliverLaunchResponse()
 
         XCTAssertTrue(handler.received.isEmpty)
+    }
+
+    func testDisablingNotificationHandlingDiscardsHeldResponse() throws {
+        let router = NotificationRouter()
+        var completed = 0
+        NotificationRouter.launchResponseHolder.hold(try makeResponse()) { completed += 1 }
+
+        router.handleApplicationNotifications = false
+
+        XCTAssertEqual(completed, 1)
+        XCTAssertNil(NotificationRouter.launchResponseHolder.take())
+    }
+
+    private func makeBridge(handleApplicationNotifications: Bool) -> MockBridge {
+        let descriptor = InstanceDescriptor()
+        descriptor.handleApplicationNotifications = handleApplicationNotifications
+        return MockBridge(
+            with: InstanceConfiguration(with: descriptor, isDebug: true),
+            delegate: MockBridgeViewController(),
+            assetHandler: MockAssetHandler(router: CapacitorRouter()),
+            delegationHandler: MockDelegationHandler()
+        )
+    }
+
+    private func drainMainQueue() {
+        let drained = expectation(description: "main queue drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 1)
+    }
+
+    func testBridgeCreatedOutsideViewControllerDeliversHeldResponse() throws {
+        let response = try makeResponse()
+        var completed = 0
+        NotificationRouter.launchResponseHolder.hold(response) { completed += 1 }
+        let bridge = makeBridge(handleApplicationNotifications: true)
+        let handler = RecordingHandler()
+        bridge.notificationRouter.localNotificationHandler = handler
+
+        drainMainQueue()
+
+        XCTAssertEqual(handler.received.count, 1)
+        XCTAssertTrue(handler.received.first === response)
+        XCTAssertEqual(completed, 1)
+        XCTAssertNil(NotificationRouter.launchResponseHolder.take())
+    }
+
+    func testBridgeWithNotificationHandlingDisabledDiscardsHeldResponse() throws {
+        var completed = 0
+        NotificationRouter.launchResponseHolder.hold(try makeResponse()) { completed += 1 }
+        let bridge = makeBridge(handleApplicationNotifications: false)
+        let handler = RecordingHandler()
+        bridge.notificationRouter.localNotificationHandler = handler
+
+        drainMainQueue()
+
+        XCTAssertTrue(handler.received.isEmpty)
+        XCTAssertEqual(completed, 1)
     }
 }
