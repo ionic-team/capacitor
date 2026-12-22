@@ -17,7 +17,7 @@ describe('Build: Android', () => {
     await run(appDir, `init "${APP_NAME}" "${APP_ID}"`);
     await installPlatform(appDir, 'android');
     await run(appDir, `add android`);
-    await runCommand('./gradlew', ['assembleDebug'], {
+    await runCommand('./gradlew', ['assembleDebug', ':app:lintDebug'], {
       cwd: join(appDir, 'android'),
     });
     FS = new MappedFS(appDir);
