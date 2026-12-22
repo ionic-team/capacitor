@@ -25,6 +25,9 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            // Set explicitly so AGP 9.4/9.5 lint doesn't crash writing its SARIF report.
+            // This will default to true in the next major release of Capacitor.
+            shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
