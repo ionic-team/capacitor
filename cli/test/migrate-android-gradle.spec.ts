@@ -330,8 +330,8 @@ describe('android gradle migration against a project on disk', () => {
 
     // Assert
     const result = read(appPath);
-    expect(result).toContain('release {\n            minifyEnabled true');
-    expect(result).toContain('debug {\n            minifyEnabled false');
+    expect(result).toContain('release {\n            minifyEnabled true\n            shrinkResources false\n');
+    expect(result).toContain('debug {\n            minifyEnabled false\n        }');
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -346,8 +346,54 @@ describe('android gradle migration against a project on disk', () => {
     await updateAppBuildGradle(appPath);
 
     // Assert
-    expect(read(appPath)).toBe(txt);
+    expect(read(appPath)).toBe(
+      'android {\n    buildTypes {\n        release {\n            minifyEnabled true\n            shrinkResources false\n        }\n    }\n}\n',
+    );
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps an existing shrinkResources setting in the release block', async () => {
+    // Arrange
+    const appPath = join(appDir, 'build.gradle');
+    const txt =
+      'android {\n    buildTypes {\n        release {\n            minifyEnabled true\n            shrinkResources true\n        }\n    }\n}\n';
+    writeFileSync(appPath, txt, 'utf-8');
+
+    // Act
+    await updateAppBuildGradle(appPath);
+
+    // Assert
+    expect(read(appPath)).toBe(txt);
+  });
+
+  it('keeps shrinkResources in buildTypes.release when signingConfigs.release comes first', async () => {
+    // Arrange
+    const appPath = join(appDir, 'build.gradle');
+    const txt =
+      "android {\n    signingConfigs {\n        release {\n            storeFile file('k.jks')\n        }\n    }\n" +
+      '    buildTypes {\n        release {\n            minifyEnabled true\n            shrinkResources true\n        }\n    }\n}\n';
+    writeFileSync(appPath, txt, 'utf-8');
+
+    // Act
+    await updateAppBuildGradle(appPath);
+
+    // Assert
+    expect(read(appPath)).toBe(txt);
+  });
+
+  it('finds shrinkResources after a nested block in the release block', async () => {
+    // Arrange
+    const appPath = join(appDir, 'build.gradle');
+    const txt =
+      'android {\n    buildTypes {\n        release {\n            minifyEnabled true\n' +
+      "            ndk { debugSymbolLevel 'FULL' }\n            shrinkResources true\n        }\n    }\n}\n";
+    writeFileSync(appPath, txt, 'utf-8');
+
+    // Act
+    await updateAppBuildGradle(appPath);
+
+    // Assert
+    expect(read(appPath)).toBe(txt);
   });
 
   it('warns when the release block has no minifyEnabled line', async () => {

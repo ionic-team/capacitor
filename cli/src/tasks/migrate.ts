@@ -650,6 +650,24 @@ async function updateAppBuildGradle(filename: string): Promise<void> {
   const releaseMinify = /(\brelease\s*\{[^}]*?minifyEnabled\s+)(true|false)/;
   if (releaseMinify.test(replaced)) {
     replaced = replaced.replace(releaseMinify, '$1true');
+    // Set shrinkResources explicitly. Without it, AGP 9 lint reports NotShrinkingResources
+    // with a bad location that crashes the SARIF report (ionic-team/capacitor#8806).
+    const minifyLine = /\brelease\s*\{[^}]*?\n([ \t]*)minifyEnabled true[^\n]*/.exec(replaced);
+    if (minifyLine) {
+      const open = replaced.indexOf('{', minifyLine.index);
+      let close = open;
+      for (let depth = 0; close < replaced.length; close++) {
+        if (replaced[close] === '{') {
+          depth++;
+        } else if (replaced[close] === '}' && --depth === 0) {
+          break;
+        }
+      }
+      if (!/\bshrinkResources\b/.test(replaced.slice(open, close))) {
+        const at = minifyLine.index + minifyLine[0].length;
+        replaced = `${replaced.slice(0, at)}\n${minifyLine[1]}shrinkResources false${replaced.slice(at)}`;
+      }
+    }
   } else {
     logger.warn(`Unable to set minifyEnabled true in the release block of ${filename}. Set it manually to turn on R8.`);
   }
