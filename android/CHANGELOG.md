@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [8.7.2](https://github.com/ionic-team/capacitor/compare/8.7.1...8.7.2) (2026-12-22)
+
+### Bug Fixes
+
+- **http:** encode binary request bodies as base64 in native bridge (8.x) ([#8807](https://github.com/ionic-team/capacitor/issues/8807)) ([7afc2b6](https://github.com/ionic-team/capacitor/commit/7afc2b6c7d33b21010fa9f9b225a1069d13e088c))
+
 ## [8.7.1](https://github.com/ionic-team/capacitor/compare/8.7.0...8.7.1) (2026-12-11)
 
 **Note:** Version bump only for package @capacitor/android

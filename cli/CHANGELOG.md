@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [8.7.2](https://github.com/ionic-team/capacitor/compare/8.7.1...8.7.2) (2026-12-22)
+
+### Bug Fixes
+
+- **cli:** bump native-run to ^2.1.0 ([#8808](https://github.com/ionic-team/capacitor/issues/8808)) ([5ec298b](https://github.com/ionic-team/capacitor/commit/5ec298b07669e09a9d072f1c9209a3cf5d61b96e))
+- **cli:** keep a storyboard CAPBridgeViewController subclass when migrating to UIScene ([#8715](https://github.com/ionic-team/capacitor/issues/8715)) ([a439e32](https://github.com/ionic-team/capacitor/commit/a439e32ca840582a2e414f03e850ea33368bd9ee))
+
 ## [8.7.1](https://github.com/ionic-team/capacitor/compare/8.7.0...8.7.1) (2026-12-11)
 
 ### Bug Fixes
