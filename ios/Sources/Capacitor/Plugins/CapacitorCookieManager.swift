@@ -61,6 +61,19 @@ public class CapacitorCookieManager {
         let cookies = HTTPCookie.cookies(withResponseHeaderFields: field, for: url)
         jar.setCookies(cookies, for: url, mainDocumentURL: nil)
         syncCookiesToWebView()
+        deleteExpiredCookiesFromWebView(cookies)
+    }
+
+    /// Setting an expired cookie removes it from HTTPCookieStorage, and syncCookiesToWebView only
+    /// copies the cookies that are still there. Delete it from the web view as well.
+    private func deleteExpiredCookiesFromWebView(_ cookies: [HTTPCookie]) {
+        let now = Date()
+        for cookie in cookies {
+            guard let expiresDate = cookie.expiresDate, expiresDate <= now else { continue }
+            DispatchQueue.main.async {
+                WKWebsiteDataStore.default().httpCookieStore.delete(cookie)
+            }
+        }
     }
 
     public func setCookie(_ url: URL, _ key: String, _ value: String, _ expires: String?, _ path: String?) {
