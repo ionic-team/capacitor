@@ -392,6 +392,7 @@ public class WebViewLocalServer {
         }
 
         try {
+            // the page has already rejected an aborted request, so nothing reads the blocked responses below
             if (requestId != null && earlyHttpAborts.remove(requestId)) {
                 return buildBlockedResponse();
             }
@@ -446,8 +447,8 @@ public class WebViewLocalServer {
 
             return new WebResourceResponse(mimeType, encoding, responseCode, reasonPhrase, responseHeaders, inputStream);
         } catch (IOException | RuntimeException e) {
-            // abortHttpRequest removes the entry before it disconnects
-            if (requestId != null && pendingHttpConnections.remove(requestId) == null) {
+            // this request's entry is gone only if abortHttpRequest took it before disconnecting
+            if (requestId != null && !pendingHttpConnections.remove(requestId, connection)) {
                 return buildBlockedResponse();
             }
             throw e;
