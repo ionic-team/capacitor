@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.json.JSONException;
 
 /**
@@ -52,6 +51,11 @@ public class Plugin {
 
     // Reference to the PluginHandle wrapper for this Plugin
     protected PluginHandle handle;
+
+    // Guards eventListeners and retainedEventArguments. They are used from the plugin
+    // handler thread, the main thread and any thread that calls notifyListeners.
+    // Do not resolve calls or call overridable methods while holding it.
+    private final Object eventListenersLock = new Object();
 
     // Stored event listeners
     private final Map<String, List<PluginCall>> eventListeners;
@@ -484,17 +488,22 @@ public class Plugin {
      * @param call
      */
     private void addEventListener(String eventName, PluginCall call) {
-        List<PluginCall> listeners = eventListeners.get(eventName);
-        if (listeners == null || listeners.isEmpty()) {
-            listeners = new ArrayList<>();
-            eventListeners.put(eventName, listeners);
-
-            // Must add the call before sending retained arguments
+        List<JSObject> retainedArgs = null;
+        synchronized (eventListenersLock) {
+            List<PluginCall> listeners = eventListeners.get(eventName);
+            if (listeners == null || listeners.isEmpty()) {
+                listeners = new ArrayList<>();
+                eventListeners.put(eventName, listeners);
+                retainedArgs = retainedEventArguments.remove(eventName);
+            }
             listeners.add(call);
+        }
 
-            sendRetainedArgumentsForEvent(eventName);
-        } else {
-            listeners.add(call);
+        // Send the arguments retained until this first listener was added
+        if (retainedArgs != null) {
+            for (JSObject retained : retainedArgs) {
+                notifyListeners(eventName, retained);
+            }
         }
     }
 
@@ -504,12 +513,12 @@ public class Plugin {
      * @param call
      */
     private void removeEventListener(String eventName, PluginCall call) {
-        List<PluginCall> listeners = eventListeners.get(eventName);
-        if (listeners == null) {
-            return;
+        synchronized (eventListenersLock) {
+            List<PluginCall> listeners = eventListeners.get(eventName);
+            if (listeners != null) {
+                listeners.remove(call);
+            }
         }
-
-        listeners.remove(call);
     }
 
     /**
@@ -519,23 +528,28 @@ public class Plugin {
      */
     protected void notifyListeners(String eventName, JSObject data, boolean retainUntilConsumed) {
         Logger.verbose(getLogTag(), "Notifying listeners for event " + eventName);
-        List<PluginCall> listeners = eventListeners.get(eventName);
-        if (listeners == null || listeners.isEmpty()) {
-            Logger.debug(getLogTag(), "No listeners found for event " + eventName);
-            if (retainUntilConsumed) {
+        List<PluginCall> listenersCopy = null;
+        synchronized (eventListenersLock) {
+            List<PluginCall> listeners = eventListeners.get(eventName);
+            if (listeners != null && !listeners.isEmpty()) {
+                listenersCopy = new ArrayList<>(listeners);
+            } else if (retainUntilConsumed) {
                 List<JSObject> argList = retainedEventArguments.get(eventName);
 
                 if (argList == null) {
-                    argList = new ArrayList<JSObject>();
+                    argList = new ArrayList<>();
+                    retainedEventArguments.put(eventName, argList);
                 }
 
                 argList.add(data);
-                retainedEventArguments.put(eventName, argList);
             }
+        }
+
+        if (listenersCopy == null) {
+            Logger.debug(getLogTag(), "No listeners found for event " + eventName);
             return;
         }
 
-        CopyOnWriteArrayList<PluginCall> listenersCopy = new CopyOnWriteArrayList(listeners);
         for (PluginCall call : listenersCopy) {
             call.resolve(data);
         }
@@ -556,29 +570,9 @@ public class Plugin {
      * Check if there are any listeners for the given event
      */
     protected boolean hasListeners(String eventName) {
-        List<PluginCall> listeners = eventListeners.get(eventName);
-        if (listeners == null) {
-            return false;
-        }
-        return !listeners.isEmpty();
-    }
-
-    /**
-     * Send retained arguments (if any) for this event. This
-     * is called only when the first listener for an event is added
-     * @param eventName
-     */
-    private void sendRetainedArgumentsForEvent(String eventName) {
-        // copy retained args and null source to prevent potential race conditions
-        List<JSObject> retainedArgs = retainedEventArguments.get(eventName);
-        if (retainedArgs == null) {
-            return;
-        }
-
-        retainedEventArguments.remove(eventName);
-
-        for (JSObject retained : retainedArgs) {
-            notifyListeners(eventName, retained);
+        synchronized (eventListenersLock) {
+            List<PluginCall> listeners = eventListeners.get(eventName);
+            return listeners != null && !listeners.isEmpty();
         }
     }
 
@@ -617,12 +611,16 @@ public class Plugin {
     @SuppressWarnings("unused")
     @PluginMethod(returnType = PluginMethod.RETURN_PROMISE)
     public void removeAllListeners(PluginCall call) {
-        eventListeners.clear();
+        synchronized (eventListenersLock) {
+            eventListeners.clear();
+        }
         call.resolve();
     }
 
     public void removeAllListeners() {
-        eventListeners.clear();
+        synchronized (eventListenersLock) {
+            eventListeners.clear();
+        }
     }
 
     /**
