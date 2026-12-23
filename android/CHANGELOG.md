@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.2.1](https://github.com/ionic-team/capacitor/compare/9.2.0...9.2.1) (2026-12-22)
+
+### Bug Fixes
+
+- **http:** encode binary request bodies as base64 in native bridge ([#8754](https://github.com/ionic-team/capacitor/issues/8754)) ([a791161](https://github.com/ionic-team/capacitor/commit/a791161efd36c10362360906a51824d9e61c2187))
+
 # [9.2.0](https://github.com/ionic-team/capacitor/compare/9.1.1...9.2.0) (2026-12-11)
 
 ### Bug Fixes
