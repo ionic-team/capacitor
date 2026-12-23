@@ -280,7 +280,10 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
                     String value = entry.getString("value");
                     if (type.equals("string")) {
                         os.writeBytes(twoHyphens + boundary + lineEnd);
-                        os.writeBytes("Content-Disposition: form-data; name=\"" + key + "\"" + lineEnd + lineEnd);
+                        // writeBytes() drops the high byte of each char; write headers as UTF-8 so non-ASCII names survive
+                        os.write(
+                            ("Content-Disposition: form-data; name=\"" + key + "\"" + lineEnd + lineEnd).getBytes(StandardCharsets.UTF_8)
+                        );
                         os.write(value.getBytes(StandardCharsets.UTF_8));
                         os.writeBytes(lineEnd);
                     } else if (type.equals("base64File")) {
@@ -288,7 +291,11 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
                         String fileContentType = entry.getString("contentType");
 
                         os.writeBytes(twoHyphens + boundary + lineEnd);
-                        os.writeBytes("Content-Disposition: form-data; name=\"" + key + "\"; filename=\"" + fileName + "\"" + lineEnd);
+                        os.write(
+                            ("Content-Disposition: form-data; name=\"" + key + "\"; filename=\"" + fileName + "\"" + lineEnd).getBytes(
+                                StandardCharsets.UTF_8
+                            )
+                        );
                         os.writeBytes("Content-Type: " + fileContentType + lineEnd);
                         os.writeBytes("Content-Transfer-Encoding: binary" + lineEnd);
                         os.writeBytes(lineEnd);
