@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.2.1](https://github.com/ionic-team/capacitor/compare/9.2.0...9.2.1) (2026-12-22)
+
+### Bug Fixes
+
+- **http:** encode binary request bodies as base64 in native bridge ([#8754](https://github.com/ionic-team/capacitor/issues/8754)) ([a791161](https://github.com/ionic-team/capacitor/commit/a791161efd36c10362360906a51824d9e61c2187))
+- **ios:** Canceling a WKURLSchemeTask cancels the associated URLSessionTask ([#8546](https://github.com/ionic-team/capacitor/issues/8546)) ([76ab8b1](https://github.com/ionic-team/capacitor/commit/76ab8b1a32d60405758219de7ac9c06da6dc1481))
+- **ios:** use let for registrationList ([#8823](https://github.com/ionic-team/capacitor/issues/8823)) ([7e4166f](https://github.com/ionic-team/capacitor/commit/7e4166fe4396b121d75d833731db23eb3416a34f))
+
 # [9.2.0](https://github.com/ionic-team/capacitor/compare/9.1.1...9.2.0) (2026-12-11)
 
 ### Features
