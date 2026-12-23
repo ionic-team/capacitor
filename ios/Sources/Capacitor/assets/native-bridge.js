@@ -574,6 +574,7 @@ var nativeBridge = (function (exports) {
                             }
                             Object.defineProperties(this, {
                                 readyState: {
+                                    configurable: true,
                                     get: function () {
                                         var _a;
                                         return (_a = this._readyState) !== null && _a !== void 0 ? _a : 0;
@@ -618,18 +619,22 @@ var nativeBridge = (function (exports) {
                                     response: {
                                         value: '',
                                         writable: true,
+                                        configurable: true,
                                     },
                                     responseText: {
                                         value: '',
                                         writable: true,
+                                        configurable: true,
                                     },
                                     responseURL: {
                                         value: '',
                                         writable: true,
+                                        configurable: true,
                                     },
                                     status: {
                                         value: 0,
                                         writable: true,
+                                        configurable: true,
                                     },
                                 });
                                 convertBody(body).then(({ data, type, headers }) => {
