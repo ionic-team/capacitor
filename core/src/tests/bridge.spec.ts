@@ -2,6 +2,8 @@
  * @jest-environment jsdom
  */
 
+import { ReadableStream } from 'stream/web';
+
 import { initBridge } from '../../native-bridge';
 import type { CapacitorInstance, PluginResult, WindowCapacitor } from '../definitions-internal';
 import { createCapacitor } from '../runtime';
@@ -153,6 +155,44 @@ describe('bridge', () => {
       initBridge(win);
       expect(window.fetch).not.toBe(stubFetch);
       expect(win.CapacitorWebFetch).toBe(stubFetch);
+    });
+
+    it('android XMLHttpRequest can send a second POST request with its own headers', async () => {
+      // jsdom has no ReadableStream, which send() checks the body against
+      Object.assign(window, { ReadableStream });
+      const requests: any[] = [];
+      win.androidBridge = {
+        postMessage: (m: string) => {
+          const call = JSON.parse(m);
+          requests.push(call.options);
+          Promise.resolve().then(() =>
+            win.Capacitor.fromNative({
+              callbackId: call.callbackId,
+              methodName: call.methodName,
+              success: true,
+              data: { status: 200, headers: { 'Set-Cookie': 'session=1' }, data: 'ok', url: call.options.url },
+            }),
+          );
+        },
+      };
+      win.CapacitorNativeConfig = { cookiesEnabled: false, httpEnabled: true };
+      initBridge(win);
+
+      const xhr = new window.XMLHttpRequest();
+      const load = () => new Promise((resolve) => xhr.addEventListener('loadend', resolve, { once: true }));
+
+      xhr.open('POST', 'https://example.com/first');
+      xhr.send('first');
+      await load();
+
+      xhr.open('POST', 'https://example.com/second');
+      xhr.setRequestHeader('X-Request', 'second');
+      xhr.send('second');
+      await load();
+
+      expect(requests[1].url).toBe('https://example.com/second');
+      expect(requests[1].headers).toEqual({ 'X-Request': 'second' });
+      expect(xhr.readyState).toBe(4);
     });
 
     it.each([{ httpEnabled: false }, undefined])('ios does not patch fetch with CapacitorNativeConfig=%j', (config) => {
