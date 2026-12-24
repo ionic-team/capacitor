@@ -375,21 +375,7 @@ extension WebViewDelegationHandler {
         frame.isMainFrame && isTrusted(frame.securityOrigin) && bridge?.config.getPluginConfig("CapacitorCookies").isPatchEnabled() == true
     }
 
-    // The port counts, as it did with the old prefix match; nil or 0 is the scheme's default port.
     private func appURLs(scheme: String?, host: String?, port: Int?) -> [URL] {
-        guard let config = bridge?.config else {
-            return []
-        }
-        return [config.serverURL, config.localURL].filter {
-            $0.scheme?.lowercased() == scheme?.lowercased() && $0.host?.lowercased() == host?.lowercased() &&
-                Self.effectivePort($0.port, scheme: $0.scheme) == Self.effectivePort(port, scheme: scheme)
-        }
-    }
-
-    private static func effectivePort(_ port: Int?, scheme: String?) -> Int? {
-        if let port = port, port != 0 {
-            return port
-        }
-        return ["http": 80, "https": 443][scheme?.lowercased() ?? ""]
+        bridge?.config.appURLs(scheme: scheme, host: host, port: port) ?? []
     }
 }

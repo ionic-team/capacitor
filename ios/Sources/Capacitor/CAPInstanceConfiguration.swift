@@ -39,7 +39,23 @@ extension InstanceConfiguration {
         return false
     }
 
+    // The app's own URLs (server.url and the local URL) matching an origin. The port counts, as it did with the old
+    // prefix match; nil or 0 is the scheme's default port.
+    func appURLs(scheme: String?, host: String?, port: Int?) -> [URL] {
+        return [serverURL, localURL].filter {
+            $0.scheme?.lowercased() == scheme?.lowercased() && $0.host?.lowercased() == host?.lowercased() &&
+                Self.effectivePort($0.port, scheme: $0.scheme) == Self.effectivePort(port, scheme: scheme)
+        }
+    }
+
     // MARK: - Private
+
+    private static func effectivePort(_ port: Int?, scheme: String?) -> Int? {
+        if let port = port, port != 0 {
+            return port
+        }
+        return ["http": 80, "https": 443][scheme?.lowercased() ?? ""]
+    }
 
     private func doesHost(_ host: String, match pattern: String) -> Bool {
         // bail early in the simple case
