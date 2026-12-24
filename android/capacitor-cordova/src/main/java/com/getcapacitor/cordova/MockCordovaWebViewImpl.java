@@ -9,6 +9,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import org.apache.cordova.CordovaInterface;
 import org.apache.cordova.CordovaPreferences;
 import org.apache.cordova.CordovaResourceApi;
@@ -31,9 +32,11 @@ class MockCordovaWebViewImpl implements CordovaWebView {
     private CapacitorCordovaCookieManager cookieManager;
     private WebView webView;
     private boolean hasPausedEver;
+    private final BooleanSupplier webViewDestroyed;
 
-    MockCordovaWebViewImpl(Context context) {
+    MockCordovaWebViewImpl(Context context, BooleanSupplier webViewDestroyed) {
         this.context = context;
+        this.webViewDestroyed = webViewDestroyed;
     }
 
     @Override
@@ -52,7 +55,7 @@ class MockCordovaWebViewImpl implements CordovaWebView {
         this.pluginManager = new PluginManager(this, this.cordova, pluginEntries);
         this.resourceApi = new CordovaResourceApi(this.context, this.pluginManager);
         nativeToJsMessageQueue = new NativeToJsMessageQueue();
-        nativeToJsMessageQueue.addBridgeMode(new CapacitorEvalBridgeMode(webView, this.cordova));
+        nativeToJsMessageQueue.addBridgeMode(new CapacitorEvalBridgeMode(webView, this.cordova, webViewDestroyed));
         nativeToJsMessageQueue.setBridgeMode(0);
         this.cookieManager = new CapacitorCordovaCookieManager(webView);
         this.pluginManager.init();
@@ -62,15 +65,20 @@ class MockCordovaWebViewImpl implements CordovaWebView {
 
         private final WebView webView;
         private final CordovaInterface cordova;
+        private final BooleanSupplier webViewDestroyed;
 
-        public CapacitorEvalBridgeMode(WebView webView, CordovaInterface cordova) {
+        public CapacitorEvalBridgeMode(WebView webView, CordovaInterface cordova, BooleanSupplier webViewDestroyed) {
             this.webView = webView;
             this.cordova = cordova;
+            this.webViewDestroyed = webViewDestroyed;
         }
 
         @Override
         public void onNativeToJsMessageAvailable(final NativeToJsMessageQueue queue) {
             cordova.getActivity().runOnUiThread(() -> {
+                if (webViewDestroyed.getAsBoolean()) {
+                    return;
+                }
                 String js = queue.popAndEncodeAsJs();
                 if (js != null) {
                     webView.evaluateJavascript(js, null);
@@ -186,7 +194,11 @@ class MockCordovaWebViewImpl implements CordovaWebView {
 
     public void eval(final String js, final ValueCallback<String> callback) {
         Handler mainHandler = new Handler(context.getMainLooper());
-        mainHandler.post(() -> webView.evaluateJavascript(js, callback));
+        mainHandler.post(() -> {
+            if (!webViewDestroyed.getAsBoolean()) {
+                webView.evaluateJavascript(js, callback);
+            }
+        });
     }
 
     public void triggerDocumentEvent(final String eventName) {
