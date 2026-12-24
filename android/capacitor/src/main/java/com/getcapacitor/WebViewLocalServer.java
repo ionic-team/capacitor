@@ -33,10 +33,13 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Helper class meant to be used with the android.webkit.WebView class to enable hosting assets,
@@ -54,6 +57,8 @@ public class WebViewLocalServer {
 
     private static final String capacitorFileStart = Bridge.CAPACITOR_FILE_START;
     private static final String capacitorContentStart = Bridge.CAPACITOR_CONTENT_START;
+    private static final String CAPACITOR_HTTP_INTERCEPTOR_ID_PARAM = "id";
+    private static final int EARLY_HTTP_ABORT_MAX = 256;
     private String basePath;
 
     private final UriMatcher uriMatcher;
@@ -64,6 +69,19 @@ public class WebViewLocalServer {
     private final boolean html5mode;
     private final JSInjector jsInjector;
     private final Bridge bridge;
+    // CapacitorHttp proxy connections waiting for response headers, by request id
+    private final Map<String, CapacitorHttpUrlConnection> pendingHttpConnections = new ConcurrentHashMap<>();
+    // Aborts that arrived before their request did
+    private final Set<String> earlyHttpAborts = Collections.synchronizedSet(
+        Collections.newSetFromMap(
+            new LinkedHashMap<String, Boolean>() {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > EARLY_HTTP_ABORT_MAX;
+                }
+            }
+        )
+    );
 
     /**
      * A handler that produces responses for paths on the virtual asset server.
@@ -320,8 +338,26 @@ public class WebViewLocalServer {
         };
     }
 
+    /**
+     * Disconnects the CapacitorHttp proxy request with this id. WebView has no stop callback for intercepted requests,
+     * so the page calls this when it aborts one.
+     */
+    public void abortHttpRequest(String id) {
+        if (id == null) {
+            return;
+        }
+        // added before the lookup so a request registering at the same moment still sees it
+        earlyHttpAborts.add(id);
+        CapacitorHttpUrlConnection connection = pendingHttpConnections.remove(id);
+        if (connection != null) {
+            earlyHttpAborts.remove(id);
+            connection.disconnect();
+        }
+    }
+
     private WebResourceResponse handleCapacitorHttpRequest(WebResourceRequest request) throws IOException {
         String urlString = request.getUrl().getQueryParameter(Bridge.CAPACITOR_HTTP_INTERCEPTOR_URL_PARAM);
+        String requestId = request.getUrl().getQueryParameter(CAPACITOR_HTTP_INTERCEPTOR_ID_PARAM);
         URL url = new URL(urlString);
         JSObject headers = new JSObject();
 
@@ -350,51 +386,77 @@ public class WebViewLocalServer {
             connection.setSSLSocketFactory(bridge);
         }
 
-        connection.connect();
+        // a re-fetch of response.url reuses an id that is still in flight
+        if (requestId != null && pendingHttpConnections.putIfAbsent(requestId, connection) != null) {
+            requestId = null;
+        }
 
-        String mimeType = null;
-        String encoding = null;
-        Map<String, String> responseHeaders = new LinkedHashMap<>();
-        for (Map.Entry<String, List<String>> entry : connection.getHeaderFields().entrySet()) {
-            StringBuilder builder = new StringBuilder();
-            for (String value : entry.getValue()) {
-                builder.append(value);
-                builder.append(", ");
+        try {
+            // the page has already rejected an aborted request, so nothing reads the blocked responses below
+            if (requestId != null && earlyHttpAborts.remove(requestId)) {
+                return buildBlockedResponse();
             }
-            builder.setLength(builder.length() - 2);
+            connection.connect();
+            if (requestId != null && pendingHttpConnections.get(requestId) != connection) {
+                // aborted during connect()
+                connection.disconnect();
+                return buildBlockedResponse();
+            }
 
-            if ("Content-Type".equalsIgnoreCase(entry.getKey())) {
-                String[] contentTypeParts = builder.toString().split(";");
-                mimeType = contentTypeParts[0].trim();
-                if (contentTypeParts.length > 1) {
-                    String[] encodingParts = contentTypeParts[1].split("=");
-                    if (encodingParts.length > 1) {
-                        encoding = encodingParts[1].trim();
-                    }
+            String mimeType = null;
+            String encoding = null;
+            Map<String, String> responseHeaders = new LinkedHashMap<>();
+            for (Map.Entry<String, List<String>> entry : connection.getHeaderFields().entrySet()) {
+                StringBuilder builder = new StringBuilder();
+                for (String value : entry.getValue()) {
+                    builder.append(value);
+                    builder.append(", ");
                 }
-            } else if (!"Access-Control-Allow-Origin".equalsIgnoreCase(entry.getKey())) {
-                // The target's CORS grant is not forwarded: the request is made natively (with the app's cookies), so a
-                // grant meant for the target's own callers would let another origin read the response.
-                responseHeaders.put(entry.getKey(), builder.toString());
+                builder.setLength(builder.length() - 2);
+
+                if ("Content-Type".equalsIgnoreCase(entry.getKey())) {
+                    String[] contentTypeParts = builder.toString().split(";");
+                    mimeType = contentTypeParts[0].trim();
+                    if (contentTypeParts.length > 1) {
+                        String[] encodingParts = contentTypeParts[1].split("=");
+                        if (encodingParts.length > 1) {
+                            encoding = encodingParts[1].trim();
+                        }
+                    }
+                } else if (!"Access-Control-Allow-Origin".equalsIgnoreCase(entry.getKey())) {
+                    // The target's CORS grant is not forwarded: the request is made natively (with the app's cookies), so a
+                    // grant meant for the target's own callers would let another origin read the response.
+                    responseHeaders.put(entry.getKey(), builder.toString());
+                }
+            }
+
+            InputStream inputStream = connection.getErrorStream();
+            if (inputStream == null) {
+                inputStream = connection.getInputStream();
+            }
+
+            if (null == mimeType) {
+                mimeType = getMimeType(request.getUrl().getPath(), inputStream);
+            }
+
+            int responseCode = connection.getResponseCode();
+            String reasonPhrase = getReasonPhraseFromResponseCode(responseCode);
+
+            // Nothing should render this. If anything does, sandbox keeps it inert and off the app origin.
+            responseHeaders.put("Content-Security-Policy", "sandbox; frame-ancestors 'none'");
+
+            return new WebResourceResponse(mimeType, encoding, responseCode, reasonPhrase, responseHeaders, inputStream);
+        } catch (IOException | RuntimeException e) {
+            // this request's entry is gone only if abortHttpRequest took it before disconnecting
+            if (requestId != null && !pendingHttpConnections.remove(requestId, connection)) {
+                return buildBlockedResponse();
+            }
+            throw e;
+        } finally {
+            if (requestId != null) {
+                pendingHttpConnections.remove(requestId, connection);
             }
         }
-
-        InputStream inputStream = connection.getErrorStream();
-        if (inputStream == null) {
-            inputStream = connection.getInputStream();
-        }
-
-        if (null == mimeType) {
-            mimeType = getMimeType(request.getUrl().getPath(), inputStream);
-        }
-
-        int responseCode = connection.getResponseCode();
-        String reasonPhrase = getReasonPhraseFromResponseCode(responseCode);
-
-        // Nothing should render this. If anything does, sandbox keeps it inert and off the app origin.
-        responseHeaders.put("Content-Security-Policy", "sandbox; frame-ancestors 'none'");
-
-        return new WebResourceResponse(mimeType, encoding, responseCode, reasonPhrase, responseHeaders, inputStream);
     }
 
     /**
