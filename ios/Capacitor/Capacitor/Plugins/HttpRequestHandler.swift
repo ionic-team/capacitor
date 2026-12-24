@@ -123,7 +123,7 @@ open class HttpRequestHandler {
     public static func setCookiesFromResponse(_ response: HTTPURLResponse, _ config: InstanceConfiguration?) {
         let headers = response.allHeaderFields
         if let cookies = headers["Set-Cookie"] as? String {
-            for cookie in cookies.components(separatedBy: ",") {
+            for cookie in splitSetCookieHeader(cookies) {
                 let domainComponents = cookie.lowercased().components(separatedBy: "domain=")
                 if domainComponents.count > 1 {
                     CapacitorCookieManager(config).setCookie(
@@ -136,6 +136,38 @@ open class HttpRequestHandler {
             }
         }
         CapacitorCookieManager(config).syncCookiesToWebView()
+    }
+
+    /// Foundation joins repeated Set-Cookie headers with ", ", and an Expires date has a comma of
+    /// its own ("Wed, 16 Dec 2026 10:00:00 GMT"). Split only at a comma that the next cookie's
+    /// "name=" follows, so a date stays inside its cookie.
+    static func splitSetCookieHeader(_ header: String) -> [String] {
+        var cookies: [String] = []
+        var current = ""
+        var index = header.startIndex
+        while index < header.endIndex {
+            let next = header.index(after: index)
+            if header[index] == ",", startsCookie(header[next...]) {
+                cookies.append(current)
+                current = ""
+            } else {
+                current.append(header[index])
+            }
+            index = next
+        }
+        cookies.append(current)
+        return cookies
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
+    private static func startsCookie(_ rest: Substring) -> Bool {
+        let text = rest.drop { $0 == " " || $0 == "\t" }
+        guard let end = text.firstIndex(where: { $0 == "=" || $0 == ";" || $0 == "," }) else {
+            return false
+        }
+        let name = text[..<end]
+        return text[end] == "=" && !name.isEmpty && !name.contains(" ")
     }
 
     public static func buildResponse(_ data: Data?, _ response: HTTPURLResponse, responseType: ResponseType = .default) -> [String: Any] {
