@@ -49,6 +49,8 @@ import WebKit
                                           assetHandler: assetHandler,
                                           delegationHandler: delegationHandler)
         capacitorDidLoad()
+        // After capacitorDidLoad(), so that plugins registered there also receive it.
+        capacitorBridge?.notificationRouter.deliverLaunchResponse()
         updateAppLocationIfNeeded()
 
         if configDescriptor.instanceType == .fixed {
