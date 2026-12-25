@@ -123,7 +123,12 @@ export class CapacitorCookiesPluginWeb extends WebPlugin implements CapacitorCoo
 
   async deleteCookie(options: DeleteCookieOptions): Promise<void> {
     try {
-      document.cookie = `${options.key}=; Max-Age=0`;
+      // The browser removes a cookie only if its name and path match. setCookie() encodes the key and writes to "/"
+      // by default. Other code may have used the plain key or the current path.
+      for (const key of new Set([encode(options.key), options.key])) {
+        document.cookie = `${key}=; path=/; Max-Age=0`;
+        document.cookie = `${key}=; Max-Age=0`;
+      }
     } catch (error) {
       return Promise.reject(error);
     }
