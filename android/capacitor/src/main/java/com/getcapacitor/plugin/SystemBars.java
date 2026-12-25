@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewCompat;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -22,6 +23,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.WebViewListener;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @CapacitorPlugin
 public class SystemBars extends Plugin {
@@ -38,6 +41,7 @@ public class SystemBars extends Plugin {
 
     // https://issues.chromium.org/issues/40699457
     private static final int WEBVIEW_VERSION_WITH_SAFE_AREA_FIX = 140;
+    private static final Pattern WEBVIEW_MAJOR_VERSION_PATTERN = Pattern.compile("\\d+");
 
     static final String viewportMetaJSFunction = """
     function capacitorSystemBarsCheckMetaViewport() {
@@ -108,8 +112,13 @@ public class SystemBars extends Plugin {
     protected void handleOnConfigurationChanged(Configuration newConfig) {
         super.handleOnConfigurationChanged(newConfig);
 
-        setStyle(currentGestureBarStyle, BAR_GESTURE_BAR);
-        setStyle(currentStatusBarStyle, BAR_STATUS_BAR);
+        getActivity()
+            .getWindow()
+            .getDecorView()
+            .post(() -> {
+                setStyle(currentGestureBarStyle, BAR_GESTURE_BAR);
+                setStyle(currentStatusBarStyle, BAR_STATUS_BAR);
+            });
     }
 
     private void initSystemBars() {
@@ -154,6 +163,17 @@ public class SystemBars extends Plugin {
         getBridge().executeOnMainThread(() -> {
             setStyle(style, bar);
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void getStyle(final PluginCall call) {
+        String bar = call.getString("bar", BAR_STATUS_BAR);
+
+        getBridge().executeOnMainThread(() -> {
+            JSObject ret = new JSObject();
+            ret.put("style", bar.equals(BAR_GESTURE_BAR) ? currentGestureBarStyle : currentStatusBarStyle);
+            call.resolve(ret);
         });
     }
 
@@ -267,12 +287,12 @@ public class SystemBars extends Plugin {
 
         Insets systemBarsInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
 
-        // Convert pixels to density-independent pixels
+        // Convert pixels to density-independent (CSS) pixels
         float density = getActivity().getResources().getDisplayMetrics().density;
-        float topPx = systemBarsInsets.top / density;
-        float rightPx = systemBarsInsets.right / density;
-        float bottomPx = systemBarsInsets.bottom / density;
-        float leftPx = systemBarsInsets.left / density;
+        int top = toCssPixels(systemBarsInsets.top, density);
+        int right = toCssPixels(systemBarsInsets.right, density);
+        int bottom = toCssPixels(systemBarsInsets.bottom, density);
+        int left = toCssPixels(systemBarsInsets.left, density);
 
         // Execute JavaScript to inject the CSS
         getBridge().executeOnMainThread(() -> {
@@ -287,10 +307,10 @@ public class SystemBars extends Plugin {
                       document.documentElement.style.setProperty("--safe-area-inset-left", "%dpx");
                     } catch(e) { console.error('Error injecting safe area CSS:', e); }
                     """,
-                    (int) topPx,
-                    (int) rightPx,
-                    (int) bottomPx,
-                    (int) leftPx
+                    top,
+                    right,
+                    bottom,
+                    left
                 );
 
                 bridge.getWebView().evaluateJavascript(script, null);
@@ -298,21 +318,31 @@ public class SystemBars extends Plugin {
         });
     }
 
-    private void setStyle(String style, String bar) {
-        if (style.equals(STYLE_DEFAULT)) {
-            style = getStyleForTheme();
-        }
+    /**
+     * Converts an inset in physical pixels to whole CSS pixels, rounding up like Chromium does for
+     * `env(safe-area-inset-*)`. Truncating would leave the CSS variables up to 1px smaller than the
+     * real inset (for example 34px instead of 35px for a 97px status bar at density 2.8125), so
+     * content padded with them slips under the system bars.
+     */
+    static int toCssPixels(int insetPx, float density) {
+        return (int) Math.ceil(insetPx / density);
+    }
+
+    private void setStyle(String requestedStyle, String bar) {
+        String upperCaseStyle = requestedStyle.toUpperCase(Locale.US);
+        String style = upperCaseStyle.equals(STYLE_DARK) || upperCaseStyle.equals(STYLE_LIGHT) ? upperCaseStyle : STYLE_DEFAULT;
+        String resolvedStyle = style.equals(STYLE_DEFAULT) ? getStyleForTheme() : style;
 
         Window window = getActivity().getWindow();
         WindowInsetsControllerCompat windowInsetsControllerCompat = WindowCompat.getInsetsController(window, window.getDecorView());
         if (bar.isEmpty() || bar.equals(BAR_STATUS_BAR)) {
             currentStatusBarStyle = style;
-            windowInsetsControllerCompat.setAppearanceLightStatusBars(!style.equals(STYLE_DARK));
+            windowInsetsControllerCompat.setAppearanceLightStatusBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
         if (bar.isEmpty() || bar.equals(BAR_GESTURE_BAR)) {
             currentGestureBarStyle = style;
-            windowInsetsControllerCompat.setAppearanceLightNavigationBars(!style.equals(STYLE_DARK));
+            windowInsetsControllerCompat.setAppearanceLightNavigationBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
         getActivity().getWindow().getDecorView().setBackgroundColor(getThemeColor(getContext(), android.R.attr.windowBackground));
@@ -360,12 +390,24 @@ public class SystemBars extends Plugin {
 
     private Integer getWebViewMajorVersion() {
         PackageInfo info = WebViewCompat.getCurrentWebViewPackage(getContext());
-        if (info != null && info.versionName != null) {
-            String[] versionSegments = info.versionName.split("\\.");
-            return Integer.valueOf(versionSegments[0]);
+        return info != null ? parseWebViewMajorVersion(info.versionName) : 0;
+    }
+
+    static int parseWebViewMajorVersion(String versionName) {
+        if (versionName == null) {
+            return 0;
         }
 
-        return 0;
+        Matcher matcher = WEBVIEW_MAJOR_VERSION_PATTERN.matcher(versionName);
+        if (!matcher.find()) {
+            return 0;
+        }
+
+        try {
+            return Integer.parseInt(matcher.group());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private int getBottomInset(Insets systemBarsInsets, Insets imeInsets, boolean keyboardVisible) {

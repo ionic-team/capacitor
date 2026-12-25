@@ -3,6 +3,55 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.2.1](https://github.com/ionic-team/capacitor/compare/9.2.0...9.2.1) (2026-12-22)
+
+### Bug Fixes
+
+- **cli:** bump native-run to ^2.1.0 ([#8808](https://github.com/ionic-team/capacitor/issues/8808)) ([6bc14ad](https://github.com/ionic-team/capacitor/commit/6bc14ad4072685cbff4d5433e742cbac726f7ab2))
+- **cli:** only add the flatDir repository when Cordova plugins ship libs ([#8778](https://github.com/ionic-team/capacitor/issues/8778)) ([6357b38](https://github.com/ionic-team/capacitor/commit/6357b38c2eaea714eabade93b1adc7013b7f19b9))
+- **http:** encode binary request bodies as base64 in native bridge ([#8754](https://github.com/ionic-team/capacitor/issues/8754)) ([a791161](https://github.com/ionic-team/capacitor/commit/a791161efd36c10362360906a51824d9e61c2187))
+- **ios:** Canceling a WKURLSchemeTask cancels the associated URLSessionTask ([#8546](https://github.com/ionic-team/capacitor/issues/8546)) ([76ab8b1](https://github.com/ionic-team/capacitor/commit/76ab8b1a32d60405758219de7ac9c06da6dc1481))
+- **ios:** use let for registrationList ([#8823](https://github.com/ionic-team/capacitor/issues/8823)) ([7e4166f](https://github.com/ionic-team/capacitor/commit/7e4166fe4396b121d75d833731db23eb3416a34f))
+
+# [9.2.0](https://github.com/ionic-team/capacitor/compare/9.1.1...9.2.0) (2026-12-11)
+
+### Bug Fixes
+
+- **android:** destroy the WebView when BridgeActivity is destroyed ([#8783](https://github.com/ionic-team/capacitor/issues/8783)) ([fe39164](https://github.com/ionic-team/capacitor/commit/fe39164a0053e761b8a061458f02d8d2a19f76c1))
+- **cli:** bump tar to ^8.0.2 ([#8782](https://github.com/ionic-team/capacitor/issues/8782)) ([a1a40eb](https://github.com/ionic-team/capacitor/commit/a1a40ebba2d9ac0b22d4a926a2bb79324906c4e8))
+- **SystemBars:** round up safe area insets instead of truncating them ([#8767](https://github.com/ionic-team/capacitor/issues/8767)) ([287d140](https://github.com/ionic-team/capacitor/commit/287d140e4c95eda549afa0d3f5ef90b82af5b9d4))
+
+### Features
+
+- adding Display Features polyfill ([#8775](https://github.com/ionic-team/capacitor/issues/8775)) ([b24a393](https://github.com/ionic-team/capacitor/commit/b24a3931d5cbcd8f87a2fcff97328246bc1155be))
+- **SystemBars:** add `getStyle` and statusTap listener functionality ([#8732](https://github.com/ionic-team/capacitor/issues/8732)) ([829219b](https://github.com/ionic-team/capacitor/commit/829219b2bc49e3a14bf2e717cf81493b06054c27))
+
+## [9.1.1](https://github.com/ionic-team/capacitor/compare/9.1.0...9.1.1) (2026-12-07)
+
+### Bug Fixes
+
+- **cli:** give the Capacitor SPM dependency a capacitor-ios identity ([#8781](https://github.com/ionic-team/capacitor/issues/8781)) ([e203f09](https://github.com/ionic-team/capacitor/commit/e203f093908388b5fbf04f2de19566f5fa70cfec))
+
+# [9.1.0](https://github.com/ionic-team/capacitor/compare/9.0.0...9.1.0) (2026-12-04)
+
+### Bug Fixes
+
+- **android:** read CapacitorHttp enabled state from injected native config ([#8745](https://github.com/ionic-team/capacitor/issues/8745)) ([629327a](https://github.com/ionic-team/capacitor/commit/629327a283ece5f1363604a9802444c9ced19ec5))
+- **ci:** apply nexus publish plugin from the android root project ([#8758](https://github.com/ionic-team/capacitor/issues/8758)) ([7310cb0](https://github.com/ionic-team/capacitor/commit/7310cb08a098cb4692488067c15a47d1cc107b8c))
+- **ci:** run android publish gradle build from the android project dir ([#8757](https://github.com/ionic-team/capacitor/issues/8757)) ([c00e0e9](https://github.com/ionic-team/capacitor/commit/c00e0e927dcdca1ca029eda74928c8211b33fb63))
+- **cli:** resolve Capacitor path from symlink folder for SPM plugins with symlink option ([#8773](https://github.com/ionic-team/capacitor/issues/8773)) ([248e888](https://github.com/ionic-team/capacitor/commit/248e888115f92ff63db3790f2e8f80ea37234b09))
+
+### Features
+
+- add disabled option to CapacitorHttp, CapacitorCookies and SystemBars ([#8615](https://github.com/ionic-team/capacitor/issues/8615)) ([49187a8](https://github.com/ionic-team/capacitor/commit/49187a8248c3ebdf25251f89fa52122252240fec))
+
+# [9.0.0](https://github.com/ionic-team/capacitor/compare/9.0.0-rc.1...9.0.0) (2026-11-30)
+
+### Bug Fixes
+
+- **ios:** make CAPPlugin listener methods overridable ([#8742](https://github.com/ionic-team/capacitor/issues/8742)) ([f98d8b5](https://github.com/ionic-team/capacitor/commit/f98d8b56a20a162df2b294edf4df759bed64017f))
+- **SystemBars:** handle non-numeric WebView versionName ([#8755](https://github.com/ionic-team/capacitor/issues/8755)) ([c300566](https://github.com/ionic-team/capacitor/commit/c300566576b83e28d6742e491d4efd7193476d87))
+
 # [9.0.0-rc.1](https://github.com/ionic-team/capacitor/compare/8.6.2...9.0.0-rc.1) (2026-11-25)
 
 ### Bug Fixes
