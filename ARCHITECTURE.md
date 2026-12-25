@@ -1235,6 +1235,7 @@ present a Cordova-shaped host over Capacitor's `WebView`.
 `CapacitorBridge.registerPlugins()` notices the `CordovaPlugin` entry in
 `packageClassList` and sets `cordovaIsPresent`, which suppresses Capacitor's own
 `resume`/`pause` notification wiring so Cordova's lifecycle events are not doubled.
+On Android `Bridge.onPause()` and `Bridge.onResume()` make the same check through `cordova()`.
 
 **JS.** `core/cordova.js` (shipped inside `@capacitor/core`) provides the
 `cordova.exec` shim, and the CLI writes `cordova_plugins.js` plus each plugin's JS into
