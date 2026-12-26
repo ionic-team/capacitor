@@ -27,7 +27,7 @@ describe('getStoryboardBridgeSubclass', () => {
       'customClass="CAPBridgeViewController" customModule="Capacitor"',
       'customClass="MyViewController" customModule="App" customModuleProvider="target"',
     );
-    expect(getStoryboardBridgeSubclass(custom)).toBe('MyViewController');
+    expect(getStoryboardBridgeSubclass(custom)).toEqual({ className: 'MyViewController' });
   });
 
   it('returns null when there is no initial view controller', () => {
@@ -36,12 +36,33 @@ describe('getStoryboardBridgeSubclass', () => {
 });
 
 describe('useBridgeSubclass', () => {
-  it('makes the template CapacitorView create and type the subclass', () => {
-    const result = useBridgeSubclass(TEMPLATE_CAPACITOR_VIEW, 'MyViewController');
-    expect(result).toContain('-> MyViewController {');
+  it.each(['spm', 'pods'])('creates the subclass with public base types in the %s template', (manager) => {
+    const view = readFileSync(resolve(__dirname, `../../ios-${manager}-template/App/App/CapacitorView.swift`), 'utf-8');
+    const result = useBridgeSubclass(view, { className: 'MyViewController' });
+    expect(result).toContain('-> CAPBridgeViewController {');
     expect(result).toContain('        MyViewController()');
-    expect(result).toContain('_ vc: MyViewController,');
-    expect(result).not.toContain('CAPBridgeViewController');
+    expect(result).toContain('_ vc: CAPBridgeViewController,');
+  });
+
+  it.each([
+    ['customModule="App" customModuleProvider="target"', ''],
+    ['customModule="Capacitor"', ''],
+    ['customModule="MyBridgeKit"', 'import MyBridgeKit\n'],
+    ['customModule="My-BridgeKit"', ''],
+    ['customModule="SwiftUI"', ''],
+    ['', ''],
+  ])('imports only a missing external module for %s', (attributes, extraImport) => {
+    const storyboard = STOCK_STORYBOARD.replace(
+      'customClass="CAPBridgeViewController" customModule="Capacitor"',
+      `customClass="MyViewController" ${attributes}`,
+    );
+    const bridge = getStoryboardBridgeSubclass(storyboard)!;
+    expect(useBridgeSubclass(TEMPLATE_CAPACITOR_VIEW, bridge)).toBe(
+      TEMPLATE_CAPACITOR_VIEW.replace('import Capacitor\n', `import Capacitor\n${extraImport}`).replace(
+        'CAPBridgeViewController()',
+        'MyViewController()',
+      ),
+    );
   });
 });
 
@@ -82,7 +103,7 @@ describe('migrateToSwiftUI storyboard fallback', () => {
     [
       'custom bridge with an unmatched template',
       STOCK_STORYBOARD.replace('customClass="CAPBridgeViewController"', 'customClass="MyViewController"'),
-      TEMPLATE_CAPACITOR_VIEW.replace(/CAPBridgeViewController/g, 'OtherViewController'),
+      TEMPLATE_CAPACITOR_VIEW.replace('CAPBridgeViewController()', 'OtherViewController()'),
       true,
       false,
     ],
@@ -110,15 +131,18 @@ describe('migrateToSwiftUI storyboard fallback', () => {
     if (informs) expect(logger.info).toHaveBeenCalledWith(info);
     else expect(logger.info).not.toHaveBeenCalledWith(info);
     expect(readFileSync(resolve(directory, 'CapacitorView.swift'), 'utf-8')).toBe(
-      informs ? useBridgeSubclass(capacitorView, 'MyViewController') : capacitorView,
+      informs ? useBridgeSubclass(capacitorView, { className: 'MyViewController' }) : capacitorView,
     );
   });
 
-  it('skips existing app files without subclass messages and still writes SceneDelegate.swift', async () => {
+  it.each([
+    ['MyViewController', true],
+    ['CAPBridgeViewController', false],
+  ])('keeps existing app files and writes SceneDelegate.swift for %s', async (className, warns) => {
     ensureDirSync(resolve(directory, 'Base.lproj'));
     writeFileSync(
       resolve(directory, 'Base.lproj/Main.storyboard'),
-      STOCK_STORYBOARD.replace('customClass="CAPBridgeViewController"', 'customClass="MyViewController"'),
+      STOCK_STORYBOARD.replace('customClass="CAPBridgeViewController"', `customClass="${className}"`),
     );
     writeFileSync(resolve(directory, 'App.swift'), '// existing app');
     writeFileSync(resolve(directory, 'CapacitorView.swift'), '// existing view');
@@ -130,7 +154,11 @@ describe('migrateToSwiftUI storyboard fallback', () => {
 
     expect(logger.warn).toHaveBeenCalledWith('App.swift already exists, skipping.');
     expect(logger.warn).toHaveBeenCalledWith('CapacitorView.swift already exists, skipping.');
-    expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('Main.storyboard'));
+    if (warns)
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('(MyViewController) that was not carried over.'),
+      );
+    else expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('Main.storyboard'));
     expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining('uses your MyViewController'));
     expect(readFileSync(resolve(directory, 'App.swift'), 'utf-8')).toBe('// existing app');
     expect(readFileSync(resolve(directory, 'CapacitorView.swift'), 'utf-8')).toBe('// existing view');
