@@ -134,13 +134,31 @@ export async function migrateToSwiftUI(config: Config): Promise<void> {
   });
 
   await runTask('Writing App.swift, CapacitorView.swift and SceneDelegate.swift.', async () => {
+    const storyboardPath = join(config.ios.nativeTargetDirAbs, 'Base.lproj', 'Main.storyboard');
+    const storyboard = existsSync(storyboardPath) ? readFileSync(storyboardPath, 'utf-8') : undefined;
+    const bridge = storyboard === undefined ? null : getStoryboardBridgeSubclass(storyboard);
+    const bridgeClass = bridge?.className;
+    const capacitorView = bridge ? useBridgeSubclass(assets.capacitorView, bridge) : assets.capacitorView;
     const files: [string, string][] = [
       ['App.swift', assets.app],
-      ['CapacitorView.swift', assets.capacitorView],
+      ['CapacitorView.swift', capacitorView],
     ];
     for (const [name, contents] of files) {
-      if (!writeAppTargetFile(config, name, contents)) {
+      const written = writeAppTargetFile(config, name, contents);
+      if (!written) {
         logger.warn(`${name} already exists, skipping.`);
+      }
+      if (name === 'CapacitorView.swift') {
+        if (written && bridgeClass && capacitorView !== assets.capacitorView) {
+          logger.info(
+            `CapacitorView.swift uses your ${bridgeClass} from Main.storyboard as the bridge view controller.`,
+          );
+        } else if (bridgeClass || !storyboard?.includes('customClass="CAPBridgeViewController"')) {
+          logger.warn(
+            `Main.storyboard may use a CAPBridgeViewController subclass${bridgeClass ? ` (${bridgeClass})` : ''} that was not carried over. ` +
+              'If so, make sure CapacitorView.swift creates it.',
+          );
+        }
       }
     }
 
@@ -215,6 +233,42 @@ function writeSceneDelegate(path: string, contents: string): 'written' | 'replac
   }
   writeFileSync(path, contents);
   return 'replaced';
+}
+
+interface BridgeSubclass {
+  className: string;
+  moduleName?: string;
+}
+
+/**
+ * Main.storyboard is about to be removed, so a CAPBridgeViewController subclass set on its initial
+ * view controller (the documented way to register local plugins) would be silently dropped.
+ * Returns that subclass, or null when the storyboard uses CAPBridgeViewController itself.
+ */
+function getStoryboardBridgeSubclass(storyboard: string): BridgeSubclass | null {
+  const initialId = storyboard.match(/\binitialViewController="([^"]+)"/)?.[1];
+  if (!initialId) return null;
+  const tag = [...storyboard.matchAll(/<viewController\b[^>]*>/g)]
+    .map((m) => m[0])
+    .find((t) => t.includes(` id="${initialId}"`));
+  const customClass = tag?.match(/\bcustomClass="([A-Za-z_][A-Za-z0-9_]*)"/)?.[1];
+  if (!customClass || customClass === 'CAPBridgeViewController') return null;
+
+  const moduleName = tag?.match(/\bcustomModule="([A-Za-z_]\w*)"/)?.[1];
+  const provider = tag?.match(/\bcustomModuleProvider="([^"]+)"/)?.[1];
+  return {
+    className: customClass,
+    moduleName: provider === 'target' || moduleName === 'Capacitor' ? undefined : moduleName,
+  };
+}
+
+/** Keep the public signatures on the base class since the subclass may be internal. */
+function useBridgeSubclass(capacitorView: string, { className, moduleName }: BridgeSubclass): string {
+  const updated = capacitorView.replace(/\bCAPBridgeViewController\(\)/, `${className}()`);
+  if (updated === capacitorView || !moduleName || new RegExp(`^import[ \\t]+${moduleName}\\b`, 'm').test(updated)) {
+    return updated;
+  }
+  return updated.replace(/^import Capacitor$/m, `import Capacitor\nimport ${moduleName}`);
 }
 
 /**
@@ -705,6 +759,7 @@ export const __testables = {
   classify,
   describeSignals,
   ensureSupportedInterfaceOrientations,
+  getStoryboardBridgeSubclass,
   hasCustomDelegateBody,
   hasCustomWindowSetup,
   isStockAppDelegate,
@@ -712,5 +767,6 @@ export const __testables = {
   removeLeftoverStoryboard,
   rewriteAppDelegateForAdaptor,
   scanAndWarn,
+  useBridgeSubclass,
   writeSceneDelegate,
 };
