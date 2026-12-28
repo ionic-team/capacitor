@@ -124,8 +124,12 @@ export class CapacitorCookiesPluginWeb extends WebPlugin implements CapacitorCoo
   async deleteCookie(options: DeleteCookieOptions): Promise<void> {
     try {
       // The browser removes a cookie only if its name and path match. setCookie() encodes the key and writes to "/"
-      // by default. Other code may have used the plain key or the current path.
-      for (const key of new Set([encode(options.key), options.key])) {
+      // by default. Other code may have used the plain key or the current path. A plain key with "=" is the name of
+      // another cookie: the browser reads the name up to the first "=".
+      const encodedKey = encode(options.key);
+      const keys = options.key.includes('=') ? [encodedKey] : [encodedKey, options.key];
+
+      for (const key of new Set(keys)) {
         document.cookie = `${key}=; path=/; Max-Age=0`;
         document.cookie = `${key}=; Max-Age=0`;
       }

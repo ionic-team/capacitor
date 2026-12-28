@@ -51,4 +51,14 @@ describe('CapacitorCookies web deleteCookie', () => {
 
     expect(await cookies.getCookies()).toEqual({ language: 'en' });
   });
+
+  it('leaves a cookie alone whose name is the part of the key before "="', async () => {
+    await cookies.setCookie({ key: 'a', value: '1' });
+    await cookies.setCookie({ key: 'a=b', value: '2' });
+    expect(await cookies.getCookies()).toEqual({ a: '1', 'a=b': '2' });
+
+    await cookies.deleteCookie({ key: 'a=b' });
+
+    expect(await cookies.getCookies()).toEqual({ a: '1' });
+  });
 });
