@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'fs-extra';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import type { PlistObject } from 'plist';
 import { parse } from 'plist';
 
@@ -81,7 +81,7 @@ describe('addSceneManifestIfNeeded', () => {
     expect(roleArray).toHaveLength(1);
     expect(roleArray[0]['UISceneConfigurationName']).toBe('Default Configuration');
     expect(roleArray[0]['UISceneDelegateClassName']).toBe('$(PRODUCT_MODULE_NAME).SceneDelegate');
-    expect(roleArray[0]['UISceneStoryboardFile']).toBe('Main');
+    expect(roleArray[0]).not.toHaveProperty('UISceneStoryboardFile');
   });
 
   it('preserves sibling keys', async () => {
@@ -156,4 +156,21 @@ describe('hasSceneManifest', () => {
   it('returns false when the plist does not exist', () => {
     expect(hasSceneManifest(config)).toBe(false);
   });
+});
+
+describe('shipped iOS template Info.plist', () => {
+  const REPO_ROOT = resolve(__dirname, '..', '..');
+
+  it.each(['ios-spm-template', 'ios-pods-template'])(
+    '%s scene configuration does not name a storyboard',
+    (template) => {
+      const parsed = parse(readFileSync(resolve(REPO_ROOT, template, 'App/App/Info.plist'), 'utf-8')) as PlistObject;
+      const manifest = parsed['UIApplicationSceneManifest'] as PlistObject;
+      const configs = manifest['UISceneConfigurations'] as PlistObject;
+      const roleArray = configs['UIWindowSceneSessionRoleApplication'] as PlistObject[];
+      expect(roleArray).toHaveLength(1);
+      expect(roleArray[0]['UISceneDelegateClassName']).toBe('$(PRODUCT_MODULE_NAME).SceneDelegate');
+      expect(roleArray[0]).not.toHaveProperty('UISceneStoryboardFile');
+    },
+  );
 });
