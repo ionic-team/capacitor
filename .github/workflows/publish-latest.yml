@@ -12,7 +12,6 @@ jobs:
     uses: ./.github/workflows/publish-npm-latest.yml
     secrets:
       CAP_GH_RELEASE_TOKEN: ${{ secrets.CAP_GH_RELEASE_TOKEN }}
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
   publish-android:
     needs: publish-npm-latest
     uses: ./.github/workflows/publish-android.yml
