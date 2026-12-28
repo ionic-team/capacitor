@@ -51,7 +51,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
 
         let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
-        config.delegateClass = SceneDelegate.self
+        // Only the app's own window scene hosts the bridge. iOS also connects a
+        // non-interactive scene when an external display or AirPlay mirroring is attached;
+        // giving it a SceneDelegate would start a second web view instead of mirroring.
+        if connectingSceneSession.role == .windowApplication {
+            config.delegateClass = SceneDelegate.self
+        }
         return config
     }
 

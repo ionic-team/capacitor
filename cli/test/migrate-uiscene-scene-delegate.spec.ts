@@ -17,6 +17,7 @@ describe('extractConfigurationForConnecting', () => {
     expect(snippet).toContain('configurationForConnecting connectingSceneSession: UISceneSession');
     expect(snippet).toContain('UISceneConfiguration(name: "Default Configuration"');
     expect(snippet).toContain('config.delegateClass = SceneDelegate.self');
+    expect(snippet).toContain('if connectingSceneSession.role == .windowApplication {');
     expect(snippet!.startsWith('\n')).toBe(true);
     expect(snippet!.endsWith('\n')).toBe(true);
   });
@@ -27,6 +28,19 @@ describe('extractConfigurationForConnecting', () => {
     expect(snippet).not.toBeNull();
     expect(snippet).toContain('configurationForConnecting connectingSceneSession: UISceneSession');
     expect(snippet).toContain('config.delegateClass = SceneDelegate.self');
+    expect(snippet).toContain('if connectingSceneSession.role == .windowApplication {');
+  });
+
+  it('only assigns SceneDelegate to the application role in both shipped templates', () => {
+    // External displays and AirPlay mirroring connect a windowExternalDisplayNonInteractive
+    // scene even when UIApplicationSupportsMultipleScenes is false. Giving it SceneDelegate
+    // starts a second CAPBridgeViewController (#8648), so the assignment must be role-guarded.
+    for (const path of [SHIPPED_APP_DELEGATE_SPM, SHIPPED_APP_DELEGATE_PODS]) {
+      const snippet = extractConfigurationForConnecting(readFileSync(path, 'utf-8'))!;
+      expect(snippet).toMatch(
+        /if connectingSceneSession\.role == \.windowApplication \{\s*config\.delegateClass = SceneDelegate\.self\s*\}/,
+      );
+    }
   });
 
   it('returns null when the method signature is absent', () => {
