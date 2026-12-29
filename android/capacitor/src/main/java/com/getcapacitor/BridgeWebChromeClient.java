@@ -417,7 +417,10 @@ public class BridgeWebChromeClient extends WebChromeClient {
             if (mime.startsWith(".")) {
                 String extension = mime.substring(1);
                 String extensionMime = mtm.getMimeTypeFromExtension(extension);
-                if (extensionMime != null && !validTypes.contains(extensionMime)) {
+                if (extensionMime == null) {
+                    extensionMime = "application/octet-stream";
+                }
+                if (!validTypes.contains(extensionMime)) {
                     validTypes.add(extensionMime);
                 }
             } else if (!validTypes.contains(mime)) {
