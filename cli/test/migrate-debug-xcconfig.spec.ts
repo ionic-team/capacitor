@@ -1,9 +1,11 @@
 import { existsSync, mkdirp, readFileSync, writeFileSync } from 'fs-extra';
 import { join, resolve } from 'path';
-import type { PlistObject } from 'plist';
+import type { PlistValue } from 'plist';
 import { parse } from 'plist';
 import { project as loadXcodeProject } from 'xcode';
 import type { XCBuildConfiguration } from 'xcode';
+
+type PlistObject = { [key: string]: PlistValue };
 
 import type { Config } from '../src/definitions';
 import { logger } from '../src/log';
