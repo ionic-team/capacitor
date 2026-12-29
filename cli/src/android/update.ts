@@ -1,6 +1,6 @@
 import Debug from 'debug';
 import { copy, remove, pathExists, readdir, readFile, writeFile, writeJSON } from 'fs-extra';
-import { dirname, extname, join, relative, resolve } from 'path';
+import { extname, join, relative, resolve } from 'path';
 
 import c from '../colors';
 import { checkPlatformVersions, runTask } from '../common';
@@ -21,7 +21,7 @@ import {
 import type { Plugin } from '../plugin';
 import { copy as copyTask } from '../tasks/copy';
 import { readdirp, convertToUnixPath } from '../util/fs';
-import { resolveNode } from '../util/node';
+import { resolvePackageDirectory } from '../util/node';
 import { extractTemplate } from '../util/template';
 
 import { getAndroidPlugins } from './common';
@@ -155,7 +155,7 @@ export async function installGradlePlugins(
   capacitorPlugins: Plugin[],
   cordovaPlugins: Plugin[],
 ): Promise<void> {
-  const capacitorAndroidPackagePath = resolveNode(config.app.rootDir, '@capacitor/android', 'package.json');
+  const capacitorAndroidPackagePath = resolvePackageDirectory(config.app.rootDir, '@capacitor/android');
   if (!capacitorAndroidPackagePath) {
     fatal(
       `Unable to find ${c.strong('node_modules/@capacitor/android')}.\n` +
@@ -165,8 +165,8 @@ export async function installGradlePlugins(
 
   const enableCordova = cordovaPlugins.length > 0 || config.app.forceCordova;
 
-  const capacitorAndroidPath = resolve(dirname(capacitorAndroidPackagePath), 'capacitor');
-  const capacitorCordovaAndroidPath = resolve(dirname(capacitorAndroidPackagePath), 'capacitor-cordova');
+  const capacitorAndroidPath = resolve(capacitorAndroidPackagePath, 'capacitor');
+  const capacitorCordovaAndroidPath = resolve(capacitorAndroidPackagePath, 'capacitor-cordova');
 
   const settingsPath = config.android.platformDirAbs;
   const dependencyPath = config.android.appDirAbs;

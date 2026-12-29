@@ -1,11 +1,11 @@
-import { existsSync, lstatSync, mkdirp, readlinkSync, realpathSync, remove, symlink } from 'fs-extra';
+import { existsSync, lstatSync, mkdirp, readlinkSync, remove, symlink } from 'fs-extra';
 import { dirname, join, relative, resolve } from 'path';
 
 import type { Config } from '../definitions';
 import { fatal } from '../errors';
 
 import { convertToUnixPath } from './fs';
-import { resolveNode } from './node';
+import { nodeModulesEntry, resolveNode } from './node';
 
 export const SOURCE_PACKAGE_IDENTITY = 'capacitor-ios';
 
@@ -54,7 +54,7 @@ export async function resolveCapacitorPackagePath(config: Config): Promise<strin
     fatal(`Unable to find node_modules/${PLATFORM_PACKAGE}.\nAre you sure ${PLATFORM_PACKAGE} is installed?`);
   }
 
-  const absolutePath = installDirectory(dirname(packageJsonPath), config.app.rootDir);
+  const absolutePath = nodeModulesEntry(dirname(packageJsonPath), config.app.rootDir, PLATFORM_PACKAGE);
 
   if (!existsSync(resolve(absolutePath, 'Package.swift'))) {
     fatal(
@@ -95,38 +95,6 @@ function linkCapacitorPackage(installPath: string, config: Config): Promise<stri
 function readLink(path: string): string | undefined {
   try {
     return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Trades the resolved location for the `node_modules` entry that leads to it, when there is one.
- *
- * Node resolves symlinks away, so a linked or `file:`-installed package resolves to wherever it
- * actually lives — an absolute path outside the app, which the generated `Package.swift` is
- * committed with. The entry inside the project stays valid on every machine.
- */
-function installDirectory(resolved: string, rootDir: string): string {
-  const real = realPath(resolved);
-  if (!real) {
-    return resolved;
-  }
-
-  for (let dir = resolve(rootDir); ; dir = dirname(dir)) {
-    const candidate = resolve(dir, 'node_modules', PLATFORM_PACKAGE);
-    if (realPath(candidate) === real) {
-      return candidate;
-    }
-    if (dirname(dir) === dir) {
-      return resolved;
-    }
-  }
-}
-
-function realPath(path: string): string | undefined {
-  try {
-    return realpathSync(path);
   } catch {
     return undefined;
   }

@@ -1,4 +1,4 @@
-import { mkdirp, readFile, writeFile } from 'fs-extra';
+import { mkdirp, move, readFile, symlink, writeFile } from 'fs-extra';
 import { join } from 'path';
 
 import { loadConfig } from '../src/config';
@@ -194,6 +194,41 @@ let package = Package(
 
     const content = await readFile(manifests.app, 'utf-8');
     expect(content).toContain('.package(name: "capacitor-ios", path: "../capacitor-ios")');
+  });
+
+  it('reaches a plugin linked from a store outside the app through node_modules', async () => {
+    const root = join(tmpDir.path, 'app');
+    const manifests = await makeSpmApp(root, '16.0', { app: '.iOS(.v16)' });
+    const installed = join(root, 'node_modules/@capacitor/app');
+    const stored = join(tmpDir.path, 'store/@capacitor/app/0a1b2c/node_modules/@capacitor/app');
+    await move(installed, stored);
+    await symlink(stored, installed);
+
+    await updateIOS(await loadAppConfig(root), false);
+
+    const app = await readFile(join(root, 'ios/App/CapApp-SPM/Package.swift'), 'utf-8');
+    expect(app).toContain('.package(name: "CapacitorApp", path: "../../../node_modules/@capacitor/app")');
+    // SwiftPM resolves this one from the node_modules entry, without following it to the store.
+    expect(await readFile(manifests.app, 'utf-8')).toContain(
+      '.package(name: "capacitor-ios", path: "../../../ios/App/CapApp-SPM/symlinks/capacitor-ios")',
+    );
+  });
+
+  it('uses a plugin linked from the same repository in place', async () => {
+    const root = join(tmpDir.path, 'repo/example-app');
+    await makeSpmApp(root, '16.0', { app: '.iOS(.v16)' });
+    const installed = join(root, 'node_modules/@capacitor/app');
+    const checkout = join(tmpDir.path, 'repo/plugin');
+    await move(installed, checkout);
+    await symlink(checkout, installed);
+
+    await updateIOS(await loadAppConfig(root), false);
+
+    const app = await readFile(join(root, 'ios/App/CapApp-SPM/Package.swift'), 'utf-8');
+    expect(app).toContain('.package(name: "CapacitorApp", path: "../../../../plugin")');
+    expect(await readFile(join(checkout, 'Package.swift'), 'utf-8')).toContain(
+      '.package(name: "capacitor-ios", path: "../example-app/ios/App/CapApp-SPM/symlinks/capacitor-ios")',
+    );
   });
 
   it('leaves a plugin that already declares a target at or above the Capacitor minimum alone', async () => {
