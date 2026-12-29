@@ -117,6 +117,8 @@ const convertBody = async (
 
 const CAPACITOR_HTTP_INTERCEPTOR = '/_capacitor_http_interceptor_';
 const CAPACITOR_HTTP_INTERCEPTOR_URL_PARAM = 'u';
+const CAPACITOR_COOKIES_PATH = '/_capacitor_cookies_';
+const CAPACITOR_COOKIES_HEADER = 'X-Capacitor-Cookies';
 
 // TODO: export as Cap function
 const isRelativeOrProxyUrl = (url: string | undefined): boolean =>
@@ -391,9 +393,50 @@ const initBridge = (w: any): void => {
       }
 
       if (doPatchCookies) {
+        // Keep the unpatched XHR constructor and methods: the CapacitorHttp patch below replaces them.
+        const NativeXHR = window.XMLHttpRequest;
+        const xhrOpen = NativeXHR.prototype.open;
+        const xhrSend = NativeXHR.prototype.send;
+        const xhrSetRequestHeader = NativeXHR.prototype.setRequestHeader;
+        const xhrGetResponseHeader = NativeXHR.prototype.getResponseHeader;
+        let cookieRouteAvailable = location.protocol !== 'http:' && location.protocol !== 'https:';
+
+        // On iOS, a synchronous XHR to the app's own scheme handler. prompt() opens a modal dialog,
+        // and WebKit pauses playing media while one is open (#8539). Returns null when the page isn't
+        // served by the scheme handler or the request fails, so the caller can fall back to prompt().
+        const iosCookieRequest = (body?: string): string | null => {
+          if (!cookieRouteAvailable) {
+            return null;
+          }
+          let failure: unknown;
+          try {
+            const xhr = new NativeXHR();
+            xhrOpen.call(xhr, body === undefined ? 'GET' : 'POST', CAPACITOR_COOKIES_PATH, false);
+            xhrSetRequestHeader.call(xhr, CAPACITOR_COOKIES_HEADER, '1');
+            xhrSend.call(xhr, body ?? null);
+            if (xhr.status === 200 && xhrGetResponseHeader.call(xhr, CAPACITOR_COOKIES_HEADER) === '1') {
+              return xhr.responseText;
+            }
+            failure = `status ${xhr.status}`;
+          } catch (e) {
+            failure = e;
+          }
+          cookieRouteAvailable = false;
+          console.warn(
+            'CapacitorCookies: cookie route unavailable, falling back to prompt() (pauses playing media)',
+            failure,
+          );
+          return null;
+        };
+
         Object.defineProperty(document, 'cookie', {
           get: function () {
             if (platform === 'ios') {
+              const cookies = iosCookieRequest();
+              if (cookies !== null) {
+                return cookies;
+              }
+
               // Use prompt to synchronously get cookies.
               // https://stackoverflow.com/questions/29249132/wkwebview-complex-communication-between-javascript-native-code/49474323#49474323
 
@@ -417,6 +460,10 @@ const initBridge = (w: any): void => {
                 : '';
 
             if (platform === 'ios') {
+              if (iosCookieRequest(JSON.stringify({ action: val, domain })) !== null) {
+                return;
+              }
+
               // Use prompt to synchronously set cookies.
               // https://stackoverflow.com/questions/29249132/wkwebview-complex-communication-between-javascript-native-code/49474323#49474323
 

@@ -92,11 +92,13 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
     public static let fileStartIdentifier = "/_capacitor_file_"
     public static let httpInterceptorStartIdentifier = "/_capacitor_http_interceptor_"
     public static let httpInterceptorUrlParam = "u"
+    public static let cookiesStartIdentifier = "/_capacitor_cookies_"
 
-    /// Whether `path` addresses one of the bridge's internal proxy routes (local files or the HTTP proxy).
+    /// Whether `path` addresses one of the bridge's internal proxy routes (local files, the HTTP proxy or cookies).
     /// These are served at the app's own origin, so they must never be loaded as a document.
     public static func isInternalProxyPath(_ path: String) -> Bool {
-        return path.starts(with: fileStartIdentifier) || path.starts(with: httpInterceptorStartIdentifier)
+        return path.starts(with: fileStartIdentifier) || path.starts(with: httpInterceptorStartIdentifier) ||
+            path.starts(with: cookiesStartIdentifier)
     }
     public static let defaultScheme = "capacitor"
 

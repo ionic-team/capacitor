@@ -89,7 +89,8 @@ The full treatment is in `ARCHITECTURE.md`; these are the facts that change how 
   [§4.1](./ARCHITECTURE.md#41-bootstrap-order)
 - **The app is not served from `file://`.** It comes from `capacitor://localhost` (iOS) or
   `https://localhost` (Android) via a native asset handler that also rewrites
-  extension-less paths to `/index.html` and intercepts `/_capacitor_http_interceptor_`.
+  extension-less paths to `/index.html` and intercepts `/_capacitor_http_interceptor_`
+  (and, on iOS, `/_capacitor_cookies_`, which serves `document.cookie`).
   [§5.6](./ARCHITECTURE.md#56-assets-schemes-and-navigation),
   [§6.4](./ARCHITECTURE.md#64-asset-serving-and-the-local-server)
 - **Only JSON crosses the bridge.** JS `null` arrives as `NSNull` on iOS, and `Date` is
