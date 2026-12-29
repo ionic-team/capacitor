@@ -222,9 +222,7 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
     if (!body) {
       return;
     }
-    if (state.foldable) {
-      body.classList.add('foldable');
-    }
+    body.classList.toggle('foldable', state.foldable);
   };
   if (win.document.body) {
     applyBodyClass();

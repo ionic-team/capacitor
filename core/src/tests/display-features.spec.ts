@@ -298,4 +298,50 @@ describe('display features body class', () => {
     win.__osDisplayFeatures?.update({ posture: 'folded', segments: vertical });
     expect(document.body.classList.contains('foldable')).toBe(true);
   });
+
+  it('removes the class when a later update clears foldable', async () => {
+    install({ foldable: true, posture: 'continuous' });
+    win.__osDisplayFeatures?.update({ foldable: false });
+    await flush();
+    expect(document.body.classList.contains('foldable')).toBe(false);
+  });
+
+  it('holds the class back while hidden and applies it when visible', () => {
+    install({ posture: 'continuous' });
+    setVisibility('hidden');
+    win.__osDisplayFeatures?.update({ foldable: true });
+    expect(document.body.classList.contains('foldable')).toBe(false);
+    setVisibility('visible');
+    expect(document.body.classList.contains('foldable')).toBe(true);
+  });
+
+  it('applies the class at DOMContentLoaded when the body is not yet available', () => {
+    const html = document.documentElement;
+    const body = document.body;
+    html.removeChild(body);
+    expect(document.body).toBeNull();
+    install({ foldable: true, posture: 'continuous' });
+    html.appendChild(body);
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(body.classList.contains('foldable')).toBe(true);
+  });
+
+  it('ignores a non-boolean foldable and keeps the previous value', () => {
+    install({ foldable: true, posture: 'continuous' });
+    win.__osDisplayFeatures?.update({ foldable: 'yes' as unknown as boolean });
+    expect(win.__osDisplayFeatures?.foldable).toBe(true);
+    expect(document.body.classList.contains('foldable')).toBe(true);
+  });
+
+  it('gives a child frame the class from its parent and keeps it in sync', () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    install({ foldable: true, posture: 'continuous' });
+    initDisplayFeatures(iframe.contentWindow as DisplayFeaturesWindow);
+    const childBody = iframe.contentDocument!.body;
+    expect(childBody.classList.contains('foldable')).toBe(true);
+    win.__osDisplayFeatures?.update({ foldable: false });
+    expect(childBody.classList.contains('foldable')).toBe(false);
+    iframe.remove();
+  });
 });
