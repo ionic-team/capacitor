@@ -165,3 +165,24 @@ struct DisplayFeaturesTests {
         #expect(!seeded.isForMainFrameOnly)
     }
 }
+
+#if canImport(UIKit, _version: 9127.0.85)
+struct DisplayFeaturesHingeTests {
+    @Test func missingHingeSaysNothing() {
+        guard #available(iOS 27.1, *) else { return }
+        #expect(!DisplayFeatures.hingeReportsFold(nil))
+    }
+
+    @Test func unknownHingeSaysNothing() {
+        guard #available(iOS 27.1, *) else { return }
+        #expect(!DisplayFeatures.hingeReportsFold(.unknown))
+    }
+
+    @Test func aKnownHingeStatusReportsAFold() {
+        guard #available(iOS 27.1, *) else { return }
+        for status in [UIHinge.Status.closed, .partiallyOpen, .fullyOpen] {
+            #expect(DisplayFeatures.hingeReportsFold(status))
+        }
+    }
+}
+#endif

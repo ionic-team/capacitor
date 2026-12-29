@@ -70,12 +70,20 @@ internal class DisplayFeatures {
     #if canImport(UIKit, _version: 9127.0.85)
     @available(iOS 27.1, *)
     private func handleHinge(_ hinge: UIHinge?) {
-        // A nil hinge means the interaction is not in a hierarchy that provides hinge updates, so it says nothing.
-        guard let hinge, hinge.status != .unknown, !foldable else {
+        guard Self.hingeReportsFold(hinge?.status), !foldable else {
             return
         }
         foldable = true
         refresh()
+    }
+
+    // UIHinge has no public initializer, so this decision is kept apart from the handler to be testable.
+    @available(iOS 27.1, *)
+    static func hingeReportsFold(_ status: UIHinge.Status?) -> Bool {
+        guard let status else {
+            return false
+        }
+        return status != .unknown
     }
     #endif
 
