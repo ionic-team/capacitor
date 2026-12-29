@@ -309,7 +309,9 @@ existing `win.Capacitor` and **augments** it rather than replacing it
 **Display features polyfill (separate, optional).** Independently of the three scripts
 above, native installs `display-features.js`, which provides `navigator.devicePosture`,
 `window.viewport.segments` and the `--device-posture` / `--*-viewport-segments` /
-`--viewport-segment-*` CSS variables from native fold data. It is on by default and
+`--viewport-segment-*` CSS variables from native fold data. It also adds a `foldable` class to
+`<body>` on foldable devices, from the device-level `foldable` flag, which stays true once a
+fold has been seen, whatever the posture. Standard devices get no class. It is on by default and
 switched off with `displayFeatures.polyfill: false` (`cli/src/declarations.ts`, read into
 `CapConfig` / `InstanceConfiguration`). It is registered *before* the scripts above and
 does not use `window.Capacitor`.
