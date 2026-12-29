@@ -122,12 +122,12 @@ export async function editProjectSettingsIOS(config: Config): Promise<void> {
   await writeFile(pbxPath, pbxContent, { encoding: 'utf-8' });
 }
 
-export function getMajoriOSVersion(config: Config): string {
+export function getiOSDeploymentTarget(config: Config): string {
   const pbx = readFileSync(join(config.ios.nativeXcodeProjDirAbs, 'project.pbxproj'), 'utf-8');
-  const searchString = 'IPHONEOS_DEPLOYMENT_TARGET = ';
-  const iosVersion = pbx.substring(
-    pbx.indexOf(searchString) + searchString.length,
-    pbx.indexOf(searchString) + searchString.length + 2,
-  );
-  return iosVersion;
+  const match = pbx.match(/IPHONEOS_DEPLOYMENT_TARGET\s*=\s*"?([0-9]+(?:\.[0-9]+)*)"?\s*;/);
+  return match ? match[1] : config.ios.minVersion;
+}
+
+export function getMajoriOSVersion(config: Config): string {
+  return getiOSDeploymentTarget(config).split('.')[0];
 }
