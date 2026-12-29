@@ -399,7 +399,7 @@ async function logiOSPlist(configElement: any, config: Config, plugin: Plugin) {
         );
         parsedRequiredElements.push(rootOfRequiredElementsToAdd);
 
-        const doesContainElements = (requiredElementsArray: any[], existingElementsArray: any[]) => {
+        const doesContainElements = (requiredElementsArray: any[] = [], existingElementsArray: any[] = []) => {
           for (const requiredElement of requiredElementsArray) {
             if (requiredElement.name === 'key' || requiredElement.name === 'string') {
               let foundMatch = false;
