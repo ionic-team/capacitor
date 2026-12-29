@@ -265,3 +265,37 @@ describe('display features polyfill', () => {
     expect(nav.devicePosture.type).toBe('continuous');
   });
 });
+
+describe('display features body class', () => {
+  beforeEach(() => {
+    document.body.className = '';
+    setVisibility('visible');
+  });
+
+  afterEach(flush);
+
+  it('adds no class to body for a standard device', () => {
+    install({ posture: 'continuous' });
+    expect(document.body.classList.contains('foldable')).toBe(false);
+    expect(document.body.className).toBe('');
+  });
+
+  it('marks a foldable device on body regardless of posture', () => {
+    install({ foldable: true, posture: 'continuous' });
+    expect(document.body.classList.contains('foldable')).toBe(true);
+    expect(win.__osDisplayFeatures?.foldable).toBe(true);
+  });
+
+  it('switches the class when native reports a fold later', async () => {
+    install({ posture: 'continuous' });
+    win.__osDisplayFeatures?.update({ foldable: true, posture: 'continuous' });
+    await flush();
+    expect(document.body.classList.contains('foldable')).toBe(true);
+  });
+
+  it('keeps foldable when an update omits it', () => {
+    install({ foldable: true, posture: 'continuous' });
+    win.__osDisplayFeatures?.update({ posture: 'folded', segments: vertical });
+    expect(document.body.classList.contains('foldable')).toBe(true);
+  });
+});

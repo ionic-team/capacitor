@@ -13,18 +13,21 @@ interface SegmentRect {
 }
 
 interface DisplayFeaturesState {
+  // Device-level: true once native has seen a fold on this device, regardless of the current posture.
+  foldable: boolean;
   posture: DevicePostureType;
   // Null for one segment, which is read from the live viewport: it resizes before native can report it.
   split: SegmentRect[] | null;
 }
 
 interface DisplayFeaturesUpdate {
+  foldable?: unknown;
   posture?: unknown;
   segments?: unknown;
 }
 
 export interface DisplayFeaturesWindow extends Window {
-  __osDisplayFeatures?: { update: (update: DisplayFeaturesUpdate) => void };
+  __osDisplayFeatures?: { readonly foldable: boolean; update: (update: DisplayFeaturesUpdate) => void };
   __osDisplayFeaturesNative?: { getState?: () => string | null | undefined };
   viewport?: object;
 }
@@ -122,9 +125,13 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
 
   const viewportSegment = (): SegmentRect => ({ left: 0, top: 0, width: win.innerWidth, height: win.innerHeight });
   const initial: DisplayFeaturesUpdate = parent
-    ? { posture: (parent.navigator as Navigator & { devicePosture?: { type?: unknown } }).devicePosture?.type }
+    ? {
+        foldable: parent.__osDisplayFeatures?.foldable,
+        posture: (parent.navigator as Navigator & { devicePosture?: { type?: unknown } }).devicePosture?.type,
+      }
     : readNativeState(win);
   const state: DisplayFeaturesState = {
+    foldable: initial.foldable === true,
     posture: isPosture(initial.posture) ? initial.posture : 'continuous',
     split: (parent ? null : parseSplit(initial.segments)) ?? null,
   };
@@ -209,6 +216,22 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
     }, 0);
   };
 
+  // The body is not available at document start, so the class waits for it.
+  const applyBodyClass = () => {
+    const body = win.document.body;
+    if (!body) {
+      return;
+    }
+    if (state.foldable) {
+      body.classList.add('foldable');
+    }
+  };
+  if (win.document.body) {
+    applyBodyClass();
+  } else {
+    win.document.addEventListener('DOMContentLoaded', applyBodyClass, { once: true });
+  }
+
   let pending: DisplayFeaturesState | null = null;
   const apply = (next: DisplayFeaturesState) => {
     if (win.document.visibilityState === 'hidden') {
@@ -216,13 +239,16 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
       return;
     }
     pending = null;
+    const foldableChanged = next.foldable !== state.foldable;
     const postureChanged = next.posture !== state.posture;
     const splitChanged = !splitsEqual(next.split, state.split);
-    if (!postureChanged && !splitChanged) {
+    if (!foldableChanged && !postureChanged && !splitChanged) {
       return;
     }
+    state.foldable = next.foldable;
     state.posture = next.posture;
     state.split = next.split;
+    applyBodyClass();
     applyCssVariables();
     resizePending = resizePending || splitChanged;
     queueEvents();
@@ -234,15 +260,18 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
     }
   });
 
-  const forwardToFrames = (posture: DevicePostureType) => {
+  const forwardToFrames = (next: DisplayFeaturesState) => {
     win.document.querySelectorAll('iframe, frame').forEach((element) => {
       const frame = (element as HTMLIFrameElement).contentDocument?.defaultView as
         DisplayFeaturesWindow | null | undefined;
-      frame?.__osDisplayFeatures?.update({ posture });
+      frame?.__osDisplayFeatures?.update({ foldable: next.foldable, posture: next.posture });
     });
   };
 
   win.__osDisplayFeatures = {
+    get foldable() {
+      return state.foldable;
+    },
     update: (update: DisplayFeaturesUpdate) => {
       if (update === null || typeof update !== 'object') {
         return;
@@ -250,11 +279,12 @@ const initDisplayFeatures = (win: DisplayFeaturesWindow): void => {
       const base = pending ?? state;
       const split = isTopFrame ? parseSplit(update.segments) : undefined;
       const next: DisplayFeaturesState = {
+        foldable: typeof update.foldable === 'boolean' ? update.foldable : base.foldable,
         posture: isPosture(update.posture) ? update.posture : base.posture,
         split: split === undefined ? base.split : split,
       };
       apply(next);
-      forwardToFrames(next.posture);
+      forwardToFrames(next);
     },
   };
 
