@@ -81,7 +81,7 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
         return (parent === null || parent === void 0 ? void 0 : parent.__osDisplayFeatures) ? parent : null;
     };
     const initDisplayFeatures = (win) => {
-        var _a, _b;
+        var _a, _b, _c;
         if (win.__osDisplayFeatures) {
             return;
         }
@@ -92,11 +92,15 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
         }
         const viewportSegment = () => ({ left: 0, top: 0, width: win.innerWidth, height: win.innerHeight });
         const initial = parent
-            ? { posture: (_a = parent.navigator.devicePosture) === null || _a === void 0 ? void 0 : _a.type }
+            ? {
+                foldable: (_a = parent.__osDisplayFeatures) === null || _a === void 0 ? void 0 : _a.foldable,
+                posture: (_b = parent.navigator.devicePosture) === null || _b === void 0 ? void 0 : _b.type,
+            }
             : readNativeState(win);
         const state = {
+            foldable: initial.foldable === true,
             posture: isPosture(initial.posture) ? initial.posture : 'continuous',
-            split: (_b = (parent ? null : parseSplit(initial.segments))) !== null && _b !== void 0 ? _b : null,
+            split: (_c = (parent ? null : parseSplit(initial.segments))) !== null && _c !== void 0 ? _c : null,
         };
         class DevicePosture extends EventTarget {
             constructor() {
@@ -174,6 +178,22 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
                 }
             }, 0);
         };
+        // The body is not available at document start, so the class waits for it.
+        const applyBodyClass = () => {
+            const body = win.document.body;
+            if (!body) {
+                return;
+            }
+            if (state.foldable) {
+                body.classList.add('foldable');
+            }
+        };
+        if (win.document.body) {
+            applyBodyClass();
+        }
+        else {
+            win.document.addEventListener('DOMContentLoaded', applyBodyClass, { once: true });
+        }
         let pending = null;
         const apply = (next) => {
             if (win.document.visibilityState === 'hidden') {
@@ -181,13 +201,16 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
                 return;
             }
             pending = null;
+            const foldableChanged = next.foldable !== state.foldable;
             const postureChanged = next.posture !== state.posture;
             const splitChanged = !splitsEqual(next.split, state.split);
-            if (!postureChanged && !splitChanged) {
+            if (!foldableChanged && !postureChanged && !splitChanged) {
                 return;
             }
+            state.foldable = next.foldable;
             state.posture = next.posture;
             state.split = next.split;
+            applyBodyClass();
             applyCssVariables();
             resizePending = resizePending || splitChanged;
             queueEvents();
@@ -197,14 +220,17 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
                 apply(pending);
             }
         });
-        const forwardToFrames = (posture) => {
+        const forwardToFrames = (next) => {
             win.document.querySelectorAll('iframe, frame').forEach((element) => {
                 var _a, _b;
                 const frame = (_a = element.contentDocument) === null || _a === void 0 ? void 0 : _a.defaultView;
-                (_b = frame === null || frame === void 0 ? void 0 : frame.__osDisplayFeatures) === null || _b === void 0 ? void 0 : _b.update({ posture });
+                (_b = frame === null || frame === void 0 ? void 0 : frame.__osDisplayFeatures) === null || _b === void 0 ? void 0 : _b.update({ foldable: next.foldable, posture: next.posture });
             });
         };
         win.__osDisplayFeatures = {
+            get foldable() {
+                return state.foldable;
+            },
             update: (update) => {
                 if (update === null || typeof update !== 'object') {
                     return;
@@ -212,11 +238,12 @@ var __osDisplayFeaturesPolyfill = (function (exports) {
                 const base = pending !== null && pending !== void 0 ? pending : state;
                 const split = isTopFrame ? parseSplit(update.segments) : undefined;
                 const next = {
+                    foldable: typeof update.foldable === 'boolean' ? update.foldable : base.foldable,
                     posture: isPosture(update.posture) ? update.posture : base.posture,
                     split: split === undefined ? base.split : split,
                 };
                 apply(next);
-                forwardToFrames(next.posture);
+                forwardToFrames(next);
             },
         };
         if (win.document.documentElement) {

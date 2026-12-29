@@ -24,6 +24,7 @@ class DisplayFeatures {
     private final View.OnLayoutChangeListener webViewLayoutListener = (v, l, t, r, b, oldL, oldT, oldR, oldB) -> refresh();
 
     private FoldingFeature foldingFeature;
+    private boolean foldable;
     private DisplayFeaturesState current;
     private volatile String state;
 
@@ -55,6 +56,8 @@ class DisplayFeatures {
         for (DisplayFeature feature : layoutInfo.getDisplayFeatures()) {
             if (feature instanceof FoldingFeature) {
                 foldingFeature = (FoldingFeature) feature;
+                // A fold is device-level, so this stays true when the device is flat or the window does not span it.
+                foldable = true;
                 break;
             }
         }
@@ -77,6 +80,7 @@ class DisplayFeatures {
         float density = activity.getResources().getDisplayMetrics().density;
         return DisplayFeaturesState.compute(
             toFold(foldingFeature),
+            foldable,
             location[0],
             location[1],
             webView.getWidth(),

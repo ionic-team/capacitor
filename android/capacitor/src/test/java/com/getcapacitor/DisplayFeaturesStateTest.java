@@ -103,9 +103,19 @@ public class DisplayFeaturesStateTest {
         DisplayFeaturesState state = DisplayFeaturesState.compute(null, 0, 0, 100, 200, 1f);
         JSONObject json = new JSONObject(state.toJson());
         assertEquals("continuous", json.getString("posture"));
+        assertFalse(json.getBoolean("foldable"));
         JSONArray segments = json.getJSONArray("segments");
         assertEquals(1, segments.length());
         assertEquals(100, segments.getJSONObject(0).getDouble("width"), DELTA);
         assertEquals(200, segments.getJSONObject(0).getDouble("height"), DELTA);
+    }
+
+    @Test
+    public void foldableIsPartOfTheLayoutAndJson() throws JSONException {
+        DisplayFeaturesState flat = DisplayFeaturesState.compute(null, 0, 0, 1000, 2000, 1f);
+        DisplayFeaturesState foldable = DisplayFeaturesState.compute(null, true, 0, 0, 1000, 2000, 1f);
+        assertFalse(flat.hasSameLayout(foldable));
+        assertTrue(new JSONObject(foldable.toJson()).getBoolean("foldable"));
+        assertEquals("continuous", new JSONObject(foldable.toJson()).getString("posture"));
     }
 }
