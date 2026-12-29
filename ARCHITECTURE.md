@@ -325,7 +325,15 @@ does not use `window.Capacitor`.
   supported (there is no head-splicing fallback, unlike the main injector), scoped to the
   app origin. The script reads state through the `__osDisplayFeaturesNative`
   `@JavascriptInterface`, fed by Jetpack `WindowInfoTracker`, which `Bridge` starts and
-  stops from `onStart` / `onStop`.
+  stops from `onStart` / `onStop`. `foldable` is seeded from the static
+  `android.hardware.sensor.hinge_angle` system feature, so it is known at document start. It
+  is also set to `true` when the window reports a `FoldingFeature`, as a fallback for devices
+  without that feature. Only the window-layout path is async, so the body class can arrive
+  after first paint on devices without the feature.
+- **Foldable criteria:** iOS reports a reserved division region (`includeInactive`) on
+  iOS 27.1+, or a hinge interaction reporting a known status, and never before 27.1.
+  Android reports the hinge-angle sensor feature, or a `FoldingFeature` seen in the window
+  layout. Both are sticky for the life of the page or activity.
 
 ### 4.2 Message format
 

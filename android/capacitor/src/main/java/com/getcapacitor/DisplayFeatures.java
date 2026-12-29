@@ -32,6 +32,9 @@ class DisplayFeatures {
         this.activity = activity;
         this.webView = webView;
         this.windowInfoTracker = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity));
+        // Static hardware property, so it is known before the first layout. The string is PackageManager.FEATURE_SENSOR_HINGE_ANGLE
+        // (API 30), inlined to keep minSdk 26 lint-clean.
+        this.foldable = activity.getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle");
         this.current = compute();
         this.state = current.toJson();
         webView.addJavascriptInterface(this, NATIVE_INTERFACE_NAME);
@@ -56,7 +59,7 @@ class DisplayFeatures {
         for (DisplayFeature feature : layoutInfo.getDisplayFeatures()) {
             if (feature instanceof FoldingFeature) {
                 foldingFeature = (FoldingFeature) feature;
-                // A fold is device-level, so this stays true when the device is flat or the window does not span it.
+                // Fallback for devices without the hinge sensor feature. Sticky for the activity's lifetime.
                 foldable = true;
                 break;
             }
