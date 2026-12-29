@@ -55,5 +55,5 @@ dependencies {
 if (project.hasProperty('cdvPluginPostBuildExtras')) {
     for (def func : cdvPluginPostBuildExtras) {
         func()
-        }
+    }
 }
