@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.graphics.Color;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.Window;
@@ -61,6 +62,7 @@ public class SystemBars extends Plugin {
 
     private String currentStatusBarStyle = STYLE_DEFAULT;
     private String currentGestureBarStyle = STYLE_DEFAULT;
+    private SystemBarsBackground decorBackground;
 
     // Declare variable at this scope to help prevent adding multiple listeners.
     private WebViewListener webViewListener;
@@ -214,6 +216,7 @@ public class SystemBars extends Plugin {
 
             Insets systemBarsInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
+            getDecorBackground().setNavigationBarInsets(insets.getInsets(WindowInsetsCompat.Type.navigationBars()));
             // With `adjustNothing` the keyboard overlays the WebView, so it is handled as if it is not there
             boolean keyboardOverlaysWebView =
                 (getActivity().getWindow().getAttributes().softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST) ==
@@ -345,7 +348,27 @@ public class SystemBars extends Plugin {
             windowInsetsControllerCompat.setAppearanceLightNavigationBars(!resolvedStyle.equals(STYLE_DARK));
         }
 
-        getActivity().getWindow().getDecorView().setBackgroundColor(getThemeColor(getContext(), android.R.attr.windowBackground));
+        getDecorBackground().setColors(getDecorBackgroundColor(currentStatusBarStyle), getDecorBackgroundColor(currentGestureBarStyle));
+    }
+
+    private SystemBarsBackground getDecorBackground() {
+        if (decorBackground == null) {
+            decorBackground = new SystemBarsBackground();
+            getActivity().getWindow().getDecorView().setBackground(decorBackground);
+        }
+        return decorBackground;
+    }
+
+    private int getDecorBackgroundColor(String style) {
+        if (style.equals(STYLE_DARK)) {
+            return Color.BLACK;
+        }
+
+        if (style.equals(STYLE_LIGHT)) {
+            return Color.WHITE;
+        }
+
+        return getThemeColor(getContext(), android.R.attr.windowBackground);
     }
 
     private void setHidden(boolean hide, String bar) {
