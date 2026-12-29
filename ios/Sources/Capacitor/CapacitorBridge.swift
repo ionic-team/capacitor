@@ -184,6 +184,12 @@ open class CapacitorBridge: NSObject, CAPBridgeProtocol {
         canInjectJS = false
 
         self.setupWebDebugging(configuration: configuration)
+
+        if configuration.handleApplicationNotifications {
+            DispatchQueue.main.async { [weak self] in
+                self?.notificationRouter.deliverLaunchResponse()
+            }
+        }
     }
 
     deinit {
