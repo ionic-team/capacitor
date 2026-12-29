@@ -1,11 +1,11 @@
 import { readJSON } from 'fs-extra';
-import { dirname, join } from 'path';
+import { join } from 'path';
 
 import c from './colors';
 import type { Config } from './definitions';
 import { fatal } from './errors';
 import { logger } from './log';
-import { resolveNode } from './util/node';
+import { resolveNode, resolvePackageDirectory } from './util/node';
 import { readXML } from './util/xml';
 
 export const enum PluginType {
@@ -62,13 +62,12 @@ export async function getPlugins(config: Config, platform: string): Promise<Plug
 
 export async function resolvePlugin(config: Config, name: string): Promise<Plugin | null> {
   try {
-    const packagePath = resolveNode(config.app.rootDir, name, 'package.json');
-    if (!packagePath) {
+    const rootPath = resolvePackageDirectory(config.app.rootDir, name);
+    if (!rootPath) {
       fatal(`Unable to find ${c.strong(`node_modules/${name}`)}.\n` + `Are you sure ${c.strong(name)} is installed?`);
     }
 
-    const rootPath = dirname(packagePath);
-    const meta = await readJSON(packagePath);
+    const meta = await readJSON(join(rootPath, 'package.json'));
     if (!meta) {
       return null;
     }
