@@ -21,6 +21,16 @@ extension Notification.Name {
     public static let capacitorSceneOpenURL = Notification.Name(rawValue: "CapacitorSceneOpenURLNotification")
     public static let capacitorSceneOpenUniversalLink =
         Notification.Name(rawValue: "CapacitorSceneOpenUniversalLinkNotification")
+    public static let capacitorWebViewNavigationStarted =
+        Notification.Name(rawValue: "CapacitorWebViewNavigationStartedNotification")
+    public static let capacitorWebViewNavigationFinished =
+        Notification.Name(rawValue: "CapacitorWebViewNavigationFinishedNotification")
+    public static let capacitorWebViewNavigationFailed =
+        Notification.Name(rawValue: "CapacitorWebViewNavigationFailedNotification")
+    public static let capacitorWebViewNavigationProvisionalFailed =
+        Notification.Name(rawValue: "CapacitorWebViewNavigationProvisionalFailedNotification")
+    public static let capacitorWebViewTerminated =
+        Notification.Name(rawValue: "CapacitorWebViewTerminatedNotification")
 }
 
 @objc extension NSNotification {
@@ -36,6 +46,11 @@ extension Notification.Name {
     public static let capacitorSceneWillConnect = Notification.Name.capacitorSceneWillConnect
     public static let capacitorSceneOpenURL = Notification.Name.capacitorSceneOpenURL
     public static let capacitorSceneOpenUniversalLink = Notification.Name.capacitorSceneOpenUniversalLink
+    public static let capacitorWebViewNavigationStarted = Notification.Name.capacitorWebViewNavigationStarted
+    public static let capacitorWebViewNavigationFinished = Notification.Name.capacitorWebViewNavigationFinished
+    public static let capacitorWebViewNavigationFailed = Notification.Name.capacitorWebViewNavigationFailed
+    public static let capacitorWebViewNavigationProvisionalFailed = Notification.Name.capacitorWebViewNavigationProvisionalFailed
+    public static let capacitorWebViewTerminated = Notification.Name.capacitorWebViewTerminated
 }
 
 // swiftlint:enable identifier_name
