@@ -1,5 +1,6 @@
 import { copy, ensureDir, mkdirp, pathExists, readFile, remove, writeFile } from 'fs-extra';
 import { basename, extname, join, resolve } from 'path';
+import { parse as parsePlist } from 'plist';
 import prompts from 'prompts';
 
 import { getAndroidPlugins } from './android/common';
@@ -300,8 +301,6 @@ async function logiOSPlist(configElement: any, config: Config, plugin: Plugin) {
     const xmlMeta = await readXML(plistPath);
     const data = await readFile(plistPath, { encoding: 'utf-8' });
     const trimmedPlistData = data.replace(/(\t|\r|\n)/g, '');
-    // plist >= 5 is ESM-only; load it dynamically from this CommonJS module.
-    const { parse: parsePlist } = await import('plist');
     const plistData = parsePlist(data) as Record<string, unknown>;
     const dict = xmlMeta.plist.dict.pop();
     if (!dict.key.includes(configElement.$.parent)) {
