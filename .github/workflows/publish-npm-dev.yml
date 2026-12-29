@@ -34,4 +34,4 @@ jobs:
           git config user.email "users.noreply.github.com"
           echo $GITHUB_REF_NAME
           npx lerna version prerelease --conventional-commits --conventional-prerelease --preid dev-$(date +"%Y%m%dT%H%M%S") --allow-branch $GITHUB_REF_NAME --force-publish --no-changelog --no-git-tag-version --no-push --yes
-          npx lerna exec -- npm publish --tag dev --provenance
+          npx lerna exec -- npm publish --tag dev-8 --provenance
