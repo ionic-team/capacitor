@@ -56,6 +56,13 @@ struct DisplayFeaturesStateTests {
         #expect(before.hasSameLayout(as: after))
     }
 
+    @Test func foldableIsPartOfTheLayout() {
+        let standard = DisplayFeaturesState.compute(bounds: bounds, division: nil)
+        let foldable = DisplayFeaturesState.compute(bounds: bounds, division: nil, foldable: true)
+        #expect(!standard.hasSameLayout(as: foldable))
+        #expect(foldable.json == #"{"foldable":true,"posture":"continuous","segments":[{"height":1000,"left":0,"top":0,"width":800}]}"#)
+    }
+
     @Test func splitIsPartOfTheLayout() {
         let split = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 390, y: 0, width: 20, height: 1000))
         let moved = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 290, y: 0, width: 20, height: 1000))
@@ -67,7 +74,7 @@ struct DisplayFeaturesStateTests {
 
     @Test func jsonListsEverySegment() {
         let state = DisplayFeaturesState.compute(bounds: bounds, division: CGRect(x: 390.5, y: 0, width: 19, height: 1000))
-        #expect(state.json == #"{"posture":"folded","segments":[{"height":1000,"left":0,"top":0,"width":390.5},"#
+        #expect(state.json == #"{"foldable":false,"posture":"folded","segments":[{"height":1000,"left":0,"top":0,"width":390.5},"#
             + #"{"height":1000,"left":409.5,"top":0,"width":390.5}]}"#)
         #expect(state.updateScript == "window.__osDisplayFeatures && window.__osDisplayFeatures.update(\(state.json))")
     }
@@ -82,7 +89,7 @@ struct DisplayFeaturesStateTests {
     @Test func documentStartScriptLeavesOutASingleSegment() {
         let state = DisplayFeaturesState.compute(bounds: bounds, division: nil)
         let script = state.documentStartScript(polyfill: "polyfill();")
-        #expect(script == #"window.__osDisplayFeaturesNative = { getState: function () { return JSON.stringify({"posture":"continuous"}); } };"#
+        #expect(script == #"window.__osDisplayFeaturesNative = { getState: function () { return JSON.stringify({"foldable":false,"posture":"continuous"}); } };"#
             + "\npolyfill();")
     }
 }
@@ -108,7 +115,7 @@ struct DisplayFeaturesTests {
         #expect(contentController.userScripts.count == 1)
         #expect(script.injectionTime == .atDocumentStart)
         #expect(!script.isForMainFrameOnly)
-        #expect(script.source.contains(#"{"posture":"continuous"}"#))
+        #expect(script.source.contains(#"{"foldable":false,"posture":"continuous"}"#))
         #expect(script.source.hasSuffix("polyfill();"))
         withExtendedLifetime(features) {}
     }
@@ -146,7 +153,7 @@ struct DisplayFeaturesTests {
         let features = DisplayFeatures(webView: webView, userContentController: contentController, polyfill: "polyfill();")
         contentController.addUserScript(after)
 
-        features.update(division: CGRect(x: 190, y: 0, width: 20, height: 800))
+        features.update(division: CGRect(x: 190, y: 0, width: 20, height: 800), foldable: true)
 
         let scripts = contentController.userScripts
         #expect(scripts.count == 3)
@@ -158,3 +165,24 @@ struct DisplayFeaturesTests {
         #expect(!seeded.isForMainFrameOnly)
     }
 }
+
+#if canImport(UIKit, _version: 9127.0.85)
+struct DisplayFeaturesHingeTests {
+    @Test func missingHingeSaysNothing() {
+        guard #available(iOS 27.1, *) else { return }
+        #expect(!DisplayFeatures.hingeReportsFold(nil))
+    }
+
+    @Test func unknownHingeSaysNothing() {
+        guard #available(iOS 27.1, *) else { return }
+        #expect(!DisplayFeatures.hingeReportsFold(.unknown))
+    }
+
+    @Test func aKnownHingeStatusReportsAFold() {
+        guard #available(iOS 27.1, *) else { return }
+        for status in [UIHinge.Status.closed, .partiallyOpen, .fullyOpen] {
+            #expect(DisplayFeatures.hingeReportsFold(status))
+        }
+    }
+}
+#endif

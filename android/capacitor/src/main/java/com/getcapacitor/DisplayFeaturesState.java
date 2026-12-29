@@ -48,10 +48,13 @@ final class DisplayFeaturesState {
         }
     }
 
+    // Device-level, unlike posture: true once a fold has been reported on this device.
+    final boolean foldable;
     final String posture;
     final List<Segment> segments;
 
-    private DisplayFeaturesState(String posture, List<Segment> segments) {
+    private DisplayFeaturesState(boolean foldable, String posture, List<Segment> segments) {
+        this.foldable = foldable;
         this.posture = posture;
         this.segments = Collections.unmodifiableList(segments);
     }
@@ -67,6 +70,15 @@ final class DisplayFeaturesState {
      * @param density the display density used to convert px to CSS px
      */
     static DisplayFeaturesState compute(Fold fold, int webLeft, int webTop, int webWidth, int webHeight, float density) {
+        return compute(fold, false, webLeft, webTop, webWidth, webHeight, density);
+    }
+
+    /**
+     * Computes the posture and the WebView's viewport segments, given whether the device is foldable.
+     *
+     * @param foldable whether the device has reported a fold, regardless of the current posture
+     */
+    static DisplayFeaturesState compute(Fold fold, boolean foldable, int webLeft, int webTop, int webWidth, int webHeight, float density) {
         String posture = fold != null && fold.halfOpened ? FOLDED : CONTINUOUS;
         int webRight = webLeft + webWidth;
         int webBottom = webTop + webHeight;
@@ -82,7 +94,7 @@ final class DisplayFeaturesState {
             segments.add(toCss(webLeft, webTop, webRight, webBottom, webLeft, webTop, density));
         }
 
-        return new DisplayFeaturesState(posture, segments);
+        return new DisplayFeaturesState(foldable, posture, segments);
     }
 
     private static Segment toCss(int left, int top, int right, int bottom, int originLeft, int originTop, float density) {
@@ -91,7 +103,7 @@ final class DisplayFeaturesState {
 
     /** The polyfill reads a single segment from the live viewport, so its size is not part of the layout. */
     boolean hasSameLayout(DisplayFeaturesState other) {
-        if (!posture.equals(other.posture) || segments.size() != other.segments.size()) {
+        if (foldable != other.foldable || !posture.equals(other.posture) || segments.size() != other.segments.size()) {
             return false;
         }
         if (segments.size() == 1) {
@@ -119,7 +131,7 @@ final class DisplayFeaturesState {
                         .put("height", segment.height)
                 );
             }
-            return new JSONObject().put("posture", posture).put("segments", segmentsJson).toString();
+            return new JSONObject().put("foldable", foldable).put("posture", posture).put("segments", segmentsJson).toString();
         } catch (JSONException e) {
             throw new IllegalStateException("Unable to serialize display features state", e);
         }
