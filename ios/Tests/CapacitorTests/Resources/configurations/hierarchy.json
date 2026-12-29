@@ -7,6 +7,9 @@
   "appendUserAgent": "level 1 append",
   "backgroundColor": "#ffffff",
   "loggingBehavior": "none",
+  "displayFeatures": {
+    "polyfill": false
+  },
   "ios": {
     "overrideUserAgent": "level 2 override",
   	"appendUserAgent": "level 2 append",

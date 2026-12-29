@@ -54,6 +54,11 @@ public class PluginConfig {
         return JSONUtils.getBoolean(config, configKey, defaultValue);
     }
 
+    // `disabled` wins over `enabled`: a disabled plugin is not registered.
+    boolean isPatchEnabled() {
+        return getBoolean("enabled", false) && !getBoolean("disabled", false);
+    }
+
     /**
      * Get an integer value for a plugin in the Capacitor config.
      *

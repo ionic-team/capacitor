@@ -127,6 +127,9 @@ internal extension InstanceDescriptor {
             if let initialFocus = (config[keyPath: "ios.initialFocus"] as? Bool) ?? (config[keyPath: "initialFocus"] as? Bool) {
                 hasInitialFocus = initialFocus
             }
+            if let polyfill = config[keyPath: "displayFeatures.polyfill"] as? Bool {
+                displayFeaturesPolyfillEnabled = polyfill
+            }
             if let startPath = (config[keyPath: "server.appStartPath"] as? String) {
                 appStartPath = startPath
             }

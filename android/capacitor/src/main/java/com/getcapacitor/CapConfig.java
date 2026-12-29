@@ -55,6 +55,9 @@ public class CapConfig {
     private boolean zoomableWebView = false;
     private boolean resolveServiceWorkerRequests = true;
 
+    // Display Features Config
+    private boolean displayFeaturesPolyfill = true;
+
     // Embedded
     private String startPath;
 
@@ -160,6 +163,9 @@ public class CapConfig {
         this.errorPath = builder.errorPath;
         this.zoomableWebView = builder.zoomableWebView;
         this.resolveServiceWorkerRequests = builder.resolveServiceWorkerRequests;
+
+        // Display Features Config
+        this.displayFeaturesPolyfill = builder.displayFeaturesPolyfill;
 
         // Embedded
         this.startPath = builder.startPath;
@@ -288,6 +294,8 @@ public class CapConfig {
             JSONUtils.getBoolean(configJSON, "initialFocus", initialFocus)
         );
 
+        displayFeaturesPolyfill = JSONUtils.getBoolean(configJSON, "displayFeatures.polyfill", displayFeaturesPolyfill);
+
         // Plugins
         pluginsConfiguration = deserializePluginsConfig(JSONUtils.getObject(configJSON, "plugins"));
     }
@@ -377,6 +385,10 @@ public class CapConfig {
         return initialFocus;
     }
 
+    public boolean isDisplayFeaturesPolyfillEnabled() {
+        return displayFeaturesPolyfill;
+    }
+
     public boolean isUsingLegacyBridge() {
         return useLegacyBridge;
     }
@@ -463,6 +475,9 @@ public class CapConfig {
         private int minHuaweiWebViewVersion = DEFAULT_HUAWEI_WEBVIEW_VERSION;
         private boolean zoomableWebView = false;
         private boolean resolveServiceWorkerRequests = true;
+
+        // Display Features Config
+        private boolean displayFeaturesPolyfill = true;
 
         // Embedded
         private String startPath = null;
@@ -584,6 +599,11 @@ public class CapConfig {
 
         public Builder setInitialFocus(boolean focus) {
             this.initialFocus = focus;
+            return this;
+        }
+
+        public Builder setDisplayFeaturesPolyfill(boolean enabled) {
+            this.displayFeaturesPolyfill = enabled;
             return this;
         }
     }

@@ -95,9 +95,13 @@ jobs:
       - setup
       - lint
     strategy:
+      fail-fast: false
       matrix:
-        xcode:
-          - /Applications/Xcode_27.0.app
+        include:
+          - xcode: /Applications/Xcode_27.0.app
+            destination: platform=iOS Simulator,name=iPhone 17,OS=27.0
+          - xcode: /Applications/Xcode_27.1.app
+            destination: platform=iOS Simulator,name=iPhone Duo,OS=27.1
     steps:
       - run: sudo xcode-select --switch ${{ matrix.xcode }}
       - run: xcrun simctl list > /dev/null
@@ -114,8 +118,8 @@ jobs:
       - run: npm install
       - run: npm run verify
         working-directory: ./ios
-#      - name: Validate native podspec
-#        run: sh ./scripts/native-podspec.sh lint
+        env:
+          IOS_TEST_DESTINATION: ${{ matrix.destination }}
   test-android:
     runs-on: ubuntu-latest
     timeout-minutes: 30

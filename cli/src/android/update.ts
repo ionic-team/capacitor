@@ -1,5 +1,5 @@
 import Debug from 'debug';
-import { copy, remove, pathExists, readFile, writeFile, writeJSON } from 'fs-extra';
+import { copy, remove, pathExists, readdir, readFile, writeFile, writeJSON } from 'fs-extra';
 import { dirname, extname, join, relative, resolve } from 'path';
 
 import c from '../colors';
@@ -223,14 +223,19 @@ project(':${getGradlePackageName(p.id)}').projectDir = new File('${relativePlugi
     });
     prefsArray = prefsArray.concat(getAllElements(p, platform, 'preference'));
   });
-  const cdvRepoApplyText = enableCordova
-    ? `
+  // 'libs' is the app's own libs folder: an app can reference its own .aar by name too
+  const cdvRepoText =
+    enableCordova && ((await hasCordovaPluginAars(config)) || (await hasAarFiles(join(dependencyPath, 'libs'))))
+      ? `
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
-
+`
+      : '';
+  const cdvRepoApplyText = enableCordova
+    ? `${cdvRepoText}
 apply from: "../capacitor-cordova-android-plugins/cordova.variables.gradle"
 `
     : '';
@@ -306,6 +311,13 @@ export async function handleCordovaPluginsGradle(config: Config, cordovaPlugins:
     /(SUB-PROJECT DEPENDENCIES START)[\s\S]*(\/\/ SUB-PROJECT DEPENDENCIES END)/,
     '$1\n' + frameworkString.concat('\n') + '    $2',
   );
+  const libsRepositoryString = (await hasCordovaPluginAars(config))
+    ? `    flatDir{\n        dirs 'src/main/libs', 'libs'\n    }\n`
+    : '';
+  buildGradle = buildGradle.replace(
+    /(CORDOVA PLUGIN LIBS REPOSITORY START)[\s\S]*(\/\/ CORDOVA PLUGIN LIBS REPOSITORY END)/,
+    '$1\n' + libsRepositoryString + '    $2',
+  );
   buildGradle = buildGradle.replace(
     /(PLUGIN GRADLE EXTENSIONS START)[\s\S]*(\/\/ PLUGIN GRADLE EXTENSIONS END)/,
     '$1\n' + applyString.concat('\n') + '$2',
@@ -355,6 +367,28 @@ async function copyPluginsNativeFiles(config: Config, cordovaPlugins: Plugin[]) 
       }
     }
   }
+}
+
+/**
+ * Whether the directory holds an `.aar` file. An `.aar` referenced by name
+ * (`implementation(name: 'foo', ext: 'aar')`) resolves only through a `flatDir`
+ * repository, so the generated Gradle files declare one only in that case: Gradle
+ * warns about every `flatDir`. `.jar` files don't need it, since the plugins module
+ * already includes them with `fileTree`.
+ */
+async function hasAarFiles(dir: string): Promise<boolean> {
+  if (!(await pathExists(dir))) {
+    return false;
+  }
+  return (await readdir(dir)).some((file) => extname(file).toLowerCase() === '.aar');
+}
+
+/**
+ * Whether Cordova plugins copied an `.aar` (as a resource file or lib file) into
+ * `capacitor-cordova-android-plugins/src/main/libs`.
+ */
+async function hasCordovaPluginAars(config: Config): Promise<boolean> {
+  return hasAarFiles(join(config.android.cordovaPluginsDirAbs, 'src', 'main', 'libs'));
 }
 
 async function removePluginsNativeFiles(config: Config) {

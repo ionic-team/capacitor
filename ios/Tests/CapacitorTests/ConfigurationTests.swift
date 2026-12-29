@@ -60,6 +60,7 @@ struct ConfigurationTests {
         #expect(descriptor.loggingBehavior == .debug)
         #expect(descriptor.allowLinkPreviews == true)
         #expect(descriptor.contentInsetAdjustmentBehavior == .never)
+        #expect(descriptor.displayFeaturesPolyfillEnabled == true)
     }
 
     @Test func deprecatedParsing() throws {
@@ -92,6 +93,7 @@ struct ConfigurationTests {
         #expect(descriptor.loggingBehavior == .none)
         #expect(descriptor.scrollingEnabled == false)
         #expect(descriptor.contentInsetAdjustmentBehavior == .scrollableAxes)
+        #expect(descriptor.displayFeaturesPolyfillEnabled == false)
     }
 
     @Test func serverParsing() throws {

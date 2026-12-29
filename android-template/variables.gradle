@@ -9,6 +9,7 @@ ext {
     androidxFragmentVersion = '1.9.1'
     coreSplashScreenVersion = '1.2.0'
     androidxWebkitVersion = '1.17.1'
+    androidxWindowVersion = '1.5.1'
     junitVersion = '4.13.2'
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'

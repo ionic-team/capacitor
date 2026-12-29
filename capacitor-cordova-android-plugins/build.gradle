@@ -35,9 +35,8 @@ android {
 repositories {
     google()
     mavenCentral()
-    flatDir{
-        dirs 'src/main/libs', 'libs'
-    }
+    // CORDOVA PLUGIN LIBS REPOSITORY START
+    // CORDOVA PLUGIN LIBS REPOSITORY END
 }
 
 dependencies {
