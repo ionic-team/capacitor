@@ -35,9 +35,8 @@ android {
 repositories {
     google()
     mavenCentral()
-    flatDir{
-        dirs 'src/main/libs', 'libs'
-    }
+    // CORDOVA PLUGIN LIBS REPOSITORY START
+    // CORDOVA PLUGIN LIBS REPOSITORY END
 }
 
 dependencies {
@@ -53,6 +52,8 @@ dependencies {
 
 // PLUGIN GRADLE EXTENSIONS END
 
-for (def func : cdvPluginPostBuildExtras) {
-    func()
+if (project.hasProperty('cdvPluginPostBuildExtras')) {
+    for (def func : cdvPluginPostBuildExtras) {
+        func()
+    }
 }

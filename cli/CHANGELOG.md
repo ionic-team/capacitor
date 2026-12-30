@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.2.1](https://github.com/ionic-team/capacitor/compare/9.2.0...9.2.1) (2026-12-22)
+
+### Bug Fixes
+
+- **cli:** bump native-run to ^2.1.0 ([#8808](https://github.com/ionic-team/capacitor/issues/8808)) ([6bc14ad](https://github.com/ionic-team/capacitor/commit/6bc14ad4072685cbff4d5433e742cbac726f7ab2))
+- **cli:** only add the flatDir repository when Cordova plugins ship libs ([#8778](https://github.com/ionic-team/capacitor/issues/8778)) ([6357b38](https://github.com/ionic-team/capacitor/commit/6357b38c2eaea714eabade93b1adc7013b7f19b9))
+
 # [9.2.0](https://github.com/ionic-team/capacitor/compare/9.1.1...9.2.0) (2026-12-11)
 
 ### Bug Fixes
