@@ -112,7 +112,11 @@ public class MessageHandler {
     private void legacySendResponseMessage(PluginResult data) {
         final String runScript = "window.Capacitor.fromNative(" + data.toString() + ")";
         final WebView webView = this.webView;
-        webView.post(() -> webView.evaluateJavascript(runScript, null));
+        webView.post(() -> {
+            if (!bridge.isWebViewDestroyed()) {
+                webView.evaluateJavascript(runScript, null);
+            }
+        });
     }
 
     private void callPluginMethod(String callbackId, String pluginId, String methodName, JSObject methodData) {
