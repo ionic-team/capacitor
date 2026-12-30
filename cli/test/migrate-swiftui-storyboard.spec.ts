@@ -1,4 +1,4 @@
-import { copySync, ensureDirSync, mkdtempSync, readFileSync, removeSync, writeFileSync } from 'fs-extra';
+import { copySync, ensureDirSync, existsSync, mkdtempSync, readFileSync, removeSync, writeFileSync } from 'fs-extra';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
@@ -7,6 +7,7 @@ import type { Config } from '../src/definitions';
 import { logger } from '../src/log';
 import { __testables, migrateToSwiftUI } from '../src/tasks/migrate-swiftui';
 import * as template from '../src/util/template';
+import * as xcode from '../src/util/xcode';
 
 const { getStoryboardBridgeSubclass, useBridgeSubclass } = __testables;
 
@@ -28,6 +29,11 @@ describe('getStoryboardBridgeSubclass', () => {
       'customClass="MyViewController" customModule="App" customModuleProvider="target"',
     );
     expect(getStoryboardBridgeSubclass(custom)).toEqual({ className: 'MyViewController' });
+  });
+
+  it('matches an initial controller id on a separate line', () => {
+    const storyboard = '<document initialViewController="x"><viewController\nid="x" customClass="Bridge"/></document>';
+    expect(getStoryboardBridgeSubclass(storyboard)).toEqual({ className: 'Bridge' });
   });
 
   it('returns null when there is no initial view controller', () => {
@@ -60,7 +66,7 @@ describe('useBridgeSubclass', () => {
     expect(useBridgeSubclass(TEMPLATE_CAPACITOR_VIEW, bridge)).toBe(
       TEMPLATE_CAPACITOR_VIEW.replace('import Capacitor\n', `import Capacitor\n${extraImport}`).replace(
         'CAPBridgeViewController()',
-        'MyViewController()',
+        bridge.moduleName ? `${bridge.moduleName}.MyViewController()` : 'MyViewController()',
       ),
     );
   });
@@ -92,6 +98,88 @@ describe('migrateToSwiftUI storyboard fallback', () => {
   });
 
   it.each([
+    ['indirect', 'class MyViewController: Parent {}', '', 'MyViewController()', ''],
+    [
+      'plain',
+      '// class MyViewController: CAPBridgeViewController {}\nclass MyViewController: UIViewController {}',
+      '',
+      'CAPBridgeViewController()',
+      'not carried over',
+    ],
+    ['missing', '', '', 'CAPBridgeViewController()', 'Could not resolve MyViewController'],
+    ['unknown base', 'class MyViewController: Unknown {}', '', 'CAPBridgeViewController()', 'Could not resolve'],
+    [
+      'Objective-C',
+      '@interface MyViewController : UIViewController @end',
+      '',
+      'CAPBridgeViewController()',
+      'SWIFT_OBJC_BRIDGING_HEADER',
+    ],
+    [
+      'external',
+      'class MyViewController: UIViewController {}',
+      'customModule="BridgeKit"',
+      'BridgeKit.MyViewController()',
+      'Could not verify',
+    ],
+    [
+      'coder',
+      'class MyViewController: CAPBridgeViewController { required init?(coder: NSCoder) { super.init(coder: coder) } }',
+      '',
+      'CAPBridgeViewController()',
+      'Keeping Main.storyboard',
+    ],
+    [
+      'both initializers',
+      'class MyViewController: CAPBridgeViewController { init() { super.init(nibName: nil, bundle: nil) } required init?(coder: NSCoder) { super.init(coder: coder) } }',
+      '',
+      'MyViewController()',
+      '',
+    ],
+  ])('migrates a controller with %s declaration', async (kind, source, attributes, constructor, warning) => {
+    ensureDirSync(resolve(directory, 'Base.lproj'));
+    const path = resolve(directory, 'Base.lproj/Main.storyboard');
+    writeFileSync(
+      path,
+      STOCK_STORYBOARD.replace(
+        'customClass="CAPBridgeViewController" customModule="Capacitor"',
+        `customClass="MyViewController" ${attributes}`,
+      ),
+    );
+    writeFileSync(resolve(directory, kind === 'Objective-C' ? 'Host.h' : 'Bridge.swift'), source);
+    writeFileSync(resolve(directory, 'Parent.swift'), 'class Parent: Capacitor.CAPBridgeViewController {}');
+    jest.spyOn(xcode, 'removeStoryboardFromAppTarget').mockImplementation(() => ({ removed: true }));
+    jest.mocked(common.runTask).mockImplementation(async (title, task) => {
+      if (title.startsWith('Writing App.swift') || title.startsWith('Removing the leftover')) return task();
+      return undefined as never;
+    });
+    await migrateToSwiftUI({
+      cli: { assetsDirAbs: directory },
+      ios: {
+        nativeTargetDirAbs: directory,
+        nativeXcodeProjDirAbs: directory,
+        platformDirAbs: directory,
+        packageManager: Promise.resolve('SPM'),
+      },
+    } as Config);
+    expect(existsSync(path)).toBe(kind === 'coder');
+    const view = readFileSync(resolve(directory, 'CapacitorView.swift'), 'utf-8');
+    expect(view).toBe(
+      TEMPLATE_CAPACITOR_VIEW.replace('CAPBridgeViewController()', constructor).replace(
+        'import Capacitor',
+        attributes ? 'import Capacitor\nimport BridgeKit' : 'import Capacitor',
+      ),
+    );
+    if (warning) {
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(warning));
+      expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining('uses your MyViewController'));
+    } else {
+      expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('MyViewController'));
+      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('uses your MyViewController'));
+    }
+  });
+
+  it.each([
     ['stock bridge', STOCK_STORYBOARD, TEMPLATE_CAPACITOR_VIEW, false, false],
     [
       'custom bridge',
@@ -114,6 +202,7 @@ describe('migrateToSwiftUI storyboard fallback', () => {
     if (storyboard !== undefined) {
       writeFileSync(resolve(directory, 'Base.lproj/Main.storyboard'), storyboard);
     }
+    writeFileSync(resolve(directory, 'Bridge.swift'), 'class MyViewController: CAPBridgeViewController {}');
     jest.mocked(template.extractTemplate).mockImplementation(async (_archive, destination) => {
       copySync(resolve(__dirname, '../../ios-spm-template'), destination);
       writeFileSync(resolve(destination, 'App/App/CapacitorView.swift'), capacitorView);
