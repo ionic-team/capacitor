@@ -321,29 +321,24 @@ const normalizeHttpHeaders = (headers: HttpHeaders = {}): HttpHeaders => {
 const buildUrlParams = (params?: HttpParams, shouldEncode = true): string | null => {
   if (!params) return null;
 
-  const output = Object.entries(params).reduce((accumulator, entry) => {
+  const encode = (value: string) => (shouldEncode ? encodeURIComponent(value) : value);
+
+  const output = Object.entries(params).reduce((accumulator: string[], entry) => {
     const [key, value] = entry;
 
-    let encodedValue: string;
-    let item: string;
     if (Array.isArray(value)) {
-      item = '';
+      // A key can appear more than once, so every value is its own pair.
       value.forEach((str) => {
-        encodedValue = shouldEncode ? encodeURIComponent(str) : str;
-        item += `${key}=${encodedValue}&`;
+        accumulator.push(`${key}=${encode(str)}`);
       });
-      // last character will always be "&" so slice it off
-      item.slice(0, -1);
     } else {
-      encodedValue = shouldEncode ? encodeURIComponent(value) : value;
-      item = `${key}=${encodedValue}`;
+      accumulator.push(`${key}=${encode(value)}`);
     }
 
-    return `${accumulator}&${item}`;
-  }, '');
+    return accumulator;
+  }, []);
 
-  // Remove initial "&" from the reduce
-  return output.substr(1);
+  return output.join('&');
 };
 
 /**
