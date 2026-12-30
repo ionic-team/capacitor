@@ -190,6 +190,23 @@ describe('CapacitorHttp binary request body bridge', () => {
     expect(req.options.headers['Content-Type']).toBe('application/octet-stream');
   });
 
+  it('reuses one XMLHttpRequest instance for a second request', async () => {
+    const xhr = new window.XMLHttpRequest();
+
+    xhr.open('POST', 'https://example.com/first-upload');
+    xhr.send(sampleBytes.buffer.slice(0));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(() => xhr.open('POST', 'https://example.com/second-upload')).not.toThrow();
+
+    xhr.send(sampleBytes.buffer.slice(0));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const calls = capturedCalls.filter((c) => c.pluginId === 'CapacitorHttp');
+    expect(calls).toHaveLength(2);
+    expect(calls[1].options.url).toContain('second-upload');
+  });
+
   it('encodes bodies larger than one base64 chunk without corrupting chunk boundaries', async () => {
     // uint8ArrayToBase64 converts in 0x8000-byte chunks, so cross that boundary more than once.
     const large = new Uint8Array(0x8000 * 2 + 5);

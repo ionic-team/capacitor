@@ -633,6 +633,7 @@ const initBridge = (w: any): void => {
             }
             Object.defineProperties(this, {
               readyState: {
+                configurable: true,
                 get: function () {
                   return this._readyState ?? 0;
                 },
@@ -682,18 +683,22 @@ const initBridge = (w: any): void => {
                 response: {
                   value: '',
                   writable: true,
+                  configurable: true,
                 },
                 responseText: {
                   value: '',
                   writable: true,
+                  configurable: true,
                 },
                 responseURL: {
                   value: '',
                   writable: true,
+                  configurable: true,
                 },
                 status: {
                   value: 0,
                   writable: true,
+                  configurable: true,
                 },
               });
 
