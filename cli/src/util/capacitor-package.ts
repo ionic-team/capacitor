@@ -80,10 +80,21 @@ function linkCapacitorPackage(installPath: string, config: Config): Promise<stri
   const target = relative(dirname(link), installPath);
 
   const linked = linkQueue.then(async () => {
-    if (readLink(link) !== target) {
+    if (readLink(link) !== target && realPath(link) !== realPath(installPath)) {
       await remove(link);
       await mkdirp(dirname(link));
-      await symlink(target, link, 'dir');
+      try {
+        await symlink(target, link, 'dir');
+      } catch (error) {
+        // Creating a directory symlink on Windows needs administrator rights or Developer
+        // Mode. A junction needs neither, so fall back to one instead of failing the sync.
+        // Junction targets are absolute, and the check above accepts the junction on later
+        // syncs by where it resolves rather than by the stored target text.
+        if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') {
+          throw error;
+        }
+        await symlink(resolve(installPath), link, 'junction');
+      }
     }
     return link;
   });
