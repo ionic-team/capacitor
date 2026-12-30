@@ -133,14 +133,61 @@ export async function migrateToSwiftUI(config: Config): Promise<void> {
     }
   });
 
+  let requiresStoryboard = false;
   await runTask('Writing App.swift, CapacitorView.swift and SceneDelegate.swift.', async () => {
+    const storyboardPath = join(config.ios.nativeTargetDirAbs, 'Base.lproj', 'Main.storyboard');
+    const storyboard = existsSync(storyboardPath) ? readFileSync(storyboardPath, 'utf-8') : undefined;
+    const bridge = storyboard === undefined ? null : getStoryboardBridgeSubclass(storyboard);
+    const bridgeClass = bridge?.className;
+    const status = bridge && (await inspectBridge(config.ios.nativeTargetDirAbs, bridge));
+    requiresStoryboard = status === 'coder';
+    const capacitorView =
+      bridge && (status === 'verified' || status === 'external')
+        ? useBridgeSubclass(assets.capacitorView, bridge)
+        : assets.capacitorView;
     const files: [string, string][] = [
       ['App.swift', assets.app],
-      ['CapacitorView.swift', assets.capacitorView],
+      ['CapacitorView.swift', capacitorView],
     ];
     for (const [name, contents] of files) {
-      if (!writeAppTargetFile(config, name, contents)) {
+      const written = writeAppTargetFile(config, name, contents);
+      if (!written) {
         logger.warn(`${name} already exists, skipping.`);
+      }
+      if (name === 'CapacitorView.swift') {
+        if (written && bridgeClass && capacitorView !== assets.capacitorView) {
+          if (status === 'external') {
+            logger.warn(
+              `Could not verify ${bridgeClass}. Check that it inherits from CAPBridgeViewController and supports init().`,
+            );
+            continue;
+          }
+          logger.info(
+            `CapacitorView.swift uses your ${bridgeClass} from Main.storyboard as the bridge view controller.`,
+          );
+        } else if (bridgeClass || !storyboard?.includes('customClass="CAPBridgeViewController"')) {
+          logger.warn(
+            `Main.storyboard may use a CAPBridgeViewController subclass${bridgeClass ? ` (${bridgeClass})` : ''} that was not carried over. ` +
+              'If so, make sure CapacitorView.swift creates it.',
+          );
+          if (status === 'missing') {
+            logger.warn(
+              `Could not resolve ${bridgeClass} as a CAPBridgeViewController subclass in the app sources. Check its target and module. For Objective-C helpers, check the App target bridging header (SWIFT_OBJC_BRIDGING_HEADER).`,
+            );
+          }
+          if (status === 'objc') {
+            logger.warn(
+              `Found an Objective-C declaration for ${bridgeClass}. ` +
+                'Objective-C cannot subclass CAPBridgeViewController. Move bridge setup to a Swift subclass and construct it in CapacitorView.swift. ' +
+                'To use Objective-C helpers from Swift, import their headers in the App target bridging header (SWIFT_OBJC_BRIDGING_HEADER).',
+            );
+          }
+          if (requiresStoryboard) {
+            logger.warn(
+              `${bridgeClass} may require init(coder:). Keeping Main.storyboard. Add a usable init() and construct the subclass in CapacitorView.swift before deleting it.`,
+            );
+          }
+        }
       }
     }
 
@@ -187,7 +234,7 @@ export async function migrateToSwiftUI(config: Config): Promise<void> {
 
   if (registrationFailed) {
     logger.warn('Leaving Main.storyboard in place because the App target was not fully updated.');
-  } else {
+  } else if (!requiresStoryboard) {
     await runTask('Removing the leftover main storyboard.', async () => {
       removeLeftoverStoryboard(config);
     });
@@ -215,6 +262,88 @@ function writeSceneDelegate(path: string, contents: string): 'written' | 'replac
   }
   writeFileSync(path, contents);
   return 'replaced';
+}
+
+interface BridgeSubclass {
+  className: string;
+  moduleName?: string;
+}
+
+/**
+ * Main.storyboard is about to be removed, so a CAPBridgeViewController subclass set on its initial
+ * view controller (the documented way to register local plugins) would be silently dropped.
+ * Returns that subclass, or null when the storyboard uses CAPBridgeViewController itself.
+ */
+function getStoryboardBridgeSubclass(storyboard: string): BridgeSubclass | null {
+  const initialId = storyboard.match(/\binitialViewController="([^"]+)"/)?.[1];
+  if (!initialId) return null;
+  const tag = [...storyboard.matchAll(/<viewController\b[^>]*>/g)]
+    .map((m) => m[0])
+    .find((t) => t.match(/\sid="([^"]+)"/)?.[1] === initialId);
+  const customClass = tag?.match(/\bcustomClass="([A-Za-z_][A-Za-z0-9_]*)"/)?.[1];
+  if (!customClass || customClass === 'CAPBridgeViewController') return null;
+
+  const moduleName = tag?.match(/\bcustomModule="([A-Za-z_]\w*)"/)?.[1];
+  const provider = tag?.match(/\bcustomModuleProvider="([^"]+)"/)?.[1];
+  return {
+    className: customClass,
+    moduleName: provider === 'target' || moduleName === 'Capacitor' ? undefined : moduleName,
+  };
+}
+
+// Best effort only: the app directory cannot resolve declarations in linked frameworks.
+async function inspectBridge(directory: string, { className, moduleName }: BridgeSubclass) {
+  if (moduleName) return 'external';
+  const files = await readdirp(directory, {
+    filter: ({ path, stats }) => stats.isFile() && /\.(swift|h|mm?)$/.test(path),
+  });
+  const classes = new Map<string, { base: string; coder: boolean }>();
+  const objc = new RegExp(`@(?:interface|implementation)\\s+${className}\\b`);
+  for (const file of files) {
+    const source = readFileSync(file, 'utf-8').replace(/\/\*[\s\S]*?\*\/|\/\/.*|"(?:\\.|[^"\\])*"/g, ' ');
+    if (!file.endsWith('.swift')) {
+      if (objc.test(source)) return 'objc';
+      continue;
+    }
+    for (const match of source.matchAll(/\bclass\s+(\w+)\s*:\s*([\w.]+)[^{]*\{/g)) {
+      let depth = 1;
+      const start = match.index! + match[0].length;
+      let end = start;
+      while (depth && end < source.length) {
+        if (source[end] === '{') depth++;
+        if (source[end] === '}') depth--;
+        end++;
+      }
+      const body = source.slice(start, end);
+      classes.set(match[1], {
+        base: match[2],
+        coder: /\binit[?!]?\s*\(\s*coder\b/.test(body) && !/\binit\s*\(\s*\)/.test(body),
+      });
+    }
+  }
+
+  let name = className;
+  let coder = false;
+  while (classes.has(name)) {
+    const declaration = classes.get(name)!;
+    classes.delete(name);
+    coder ||= declaration.coder;
+    name = declaration.base;
+    if (name === 'CAPBridgeViewController' || name === 'Capacitor.CAPBridgeViewController') {
+      return coder ? 'coder' : 'verified';
+    }
+  }
+  return /^(UIKit\.)?UI\w*ViewController$/.test(name) ? 'other' : 'missing';
+}
+
+/** Keep the public signatures on the base class since the subclass may be internal. */
+function useBridgeSubclass(capacitorView: string, { className, moduleName }: BridgeSubclass): string {
+  const type = moduleName ? `${moduleName}.${className}` : className;
+  const updated = capacitorView.replace(/\bCAPBridgeViewController\(\)/, `${type}()`);
+  if (updated === capacitorView || !moduleName || new RegExp(`^import[ \\t]+${moduleName}\\b`, 'm').test(updated)) {
+    return updated;
+  }
+  return updated.replace(/^import Capacitor$/m, `import Capacitor\nimport ${moduleName}`);
 }
 
 /**
@@ -705,6 +834,7 @@ export const __testables = {
   classify,
   describeSignals,
   ensureSupportedInterfaceOrientations,
+  getStoryboardBridgeSubclass,
   hasCustomDelegateBody,
   hasCustomWindowSetup,
   isStockAppDelegate,
@@ -712,5 +842,6 @@ export const __testables = {
   removeLeftoverStoryboard,
   rewriteAppDelegateForAdaptor,
   scanAndWarn,
+  useBridgeSubclass,
   writeSceneDelegate,
 };
