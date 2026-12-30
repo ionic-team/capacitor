@@ -11,6 +11,23 @@ import {
   rewriteCapacitorDependency,
 } from '../src/util/capacitor-package';
 
+let failSymlinkWithEperm = false;
+
+jest.mock('fs-extra', () => {
+  const actual = jest.requireActual('fs-extra');
+  return {
+    ...actual,
+    symlink: async (target: string, path: string, type?: string) => {
+      if (failSymlinkWithEperm && type === 'dir') {
+        const error = new Error('operation not permitted') as NodeJS.ErrnoException;
+        error.code = 'EPERM';
+        throw error;
+      }
+      return actual.symlink(target, path, type);
+    },
+  };
+});
+
 function occurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
@@ -86,6 +103,28 @@ describe('capacitor package resolution', () => {
 
     expect(readlinkSync(link)).toBe(join('..', '..', '..', '..', 'node_modules', '@capacitor', 'ios'));
     expect(realpathSync(link)).toBe(checkout);
+  });
+
+  it('falls back to a junction on Windows when a symlink needs administrator rights', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    failSymlinkWithEperm = true;
+    try {
+      const config = makeConfig(appRoot);
+      const link = await resolveCapacitorPackagePath(config);
+
+      expect(realpathSync(link)).toBe(installed);
+      expect(readlinkSync(link)).toBe(installed);
+
+      // A later sync accepts the junction instead of trying to recreate it.
+      expect(await resolveCapacitorPackagePath(config)).toBe(link);
+      expect(realpathSync(link)).toBe(installed);
+    } finally {
+      failSymlinkWithEperm = false;
+      if (platform) {
+        Object.defineProperty(process, 'platform', platform);
+      }
+    }
   });
 
   it('reports an @capacitor/ios too old to ship a Package.swift', async () => {
