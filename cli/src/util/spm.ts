@@ -53,7 +53,7 @@ export async function generatePackageFile(config: Config, plugins: Plugin[]): Pr
     const textToWrite = await generatePackageText(config, plugins);
     writeFileSync(packageSwiftFile, textToWrite);
   } catch (err) {
-    logger.error(`Unable to write to ${packageSwiftFile}. Verify it is not already open. \n Error: ${err}`);
+    fatal(`Unable to write to ${packageSwiftFile}. Verify it is not already open. \n Error: ${err}`);
   }
 }
 
