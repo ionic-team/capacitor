@@ -1,7 +1,9 @@
 import { readFileSync, writeFileSync } from 'fs-extra';
 import { join } from 'path';
-import type { PlistObject } from 'plist';
+import type { PlistValue } from 'plist';
 import { parse } from 'plist';
+
+type PlistObject = { [key: string]: PlistValue };
 
 import type { Config } from '../src/definitions';
 import { hasSceneManifest, hasSwiftUISceneManifest, setSwiftUISceneManifest } from '../src/util/spm';

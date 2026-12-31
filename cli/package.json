@@ -55,7 +55,7 @@
     "kleur": "^4.1.5",
     "native-run": "^2.1.0",
     "open": "^8.4.0",
-    "plist": "^3.1.0",
+    "plist": "^5.0.1",
     "prompts": "^2.4.2",
     "rimraf": "^6.0.1",
     "semver": "^7.6.3",
@@ -68,7 +68,6 @@
     "@types/debug": "^4.1.12",
     "@types/fs-extra": "^11.0.4",
     "@types/jest": "^29.5.14",
-    "@types/plist": "^3.0.5",
     "@types/prompts": "^2.4.9",
     "@types/semver": "^7.5.8",
     "@types/tmp": "^0.2.6",
@@ -83,7 +82,24 @@
   },
   "jest": {
     "preset": "ts-jest",
-    "testRunner": "jest-jasmine2"
+    "testRunner": "jest-jasmine2",
+    "transform": {
+      "^.+\\.[tj]s$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "allowJs": true,
+            "esModuleInterop": true,
+            "module": "commonjs",
+            "moduleResolution": "node",
+            "target": "es2019"
+          }
+        }
+      ]
+    },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(plist)/)"
+    ]
   },
   "publishConfig": {
     "access": "public"
