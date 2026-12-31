@@ -104,7 +104,8 @@ import WebKit
                         .appendingPathComponent("NoCloud")
                         .appendingPathComponent("ionic_built_snapshots")
                         .appendingPathComponent(URL(fileURLWithPath: persistedPath, isDirectory: true).lastPathComponent)
-                    setServerBasePath(path: serverBasePath.path)
+                    // Not the method of this class, which also loads "/" and would replace the load of appStartPath
+                    capacitorBridge?.setServerBasePath(serverBasePath.path)
                 }
             }
         }
