@@ -1,5 +1,6 @@
 /**
  * @jest-environment jsdom
+ * @jest-environment-options {"url": "https://app.example.test/"}
  */
 
 import { CapacitorCookiesPluginWeb } from '../core-plugins';
@@ -60,5 +61,32 @@ describe('CapacitorCookies web deleteCookie', () => {
     await cookies.deleteCookie({ key: 'a=b' });
 
     expect(await cookies.getCookies()).toEqual({ a: '1' });
+  });
+
+  it.each([
+    ['a%20b', 'a b'],
+    [' session', 'session'],
+    ['session;x', 'session'],
+  ])('deleting %j leaves the cookie %j alone', async (key, other) => {
+    await cookies.setCookie({ key: other, value: '1' });
+    await cookies.setCookie({ key, value: '2' });
+
+    await cookies.deleteCookie({ key });
+
+    expect(await cookies.getCookies()).toEqual({ [other]: '1' });
+  });
+
+  it('does not fail for a key with a percent sequence that is not valid UTF-8', async () => {
+    await expect(cookies.deleteCookie({ key: 'a%FF' })).resolves.toBeUndefined();
+  });
+
+  it('deletes a cookie written with a url when it gets the same url', async () => {
+    const url = 'example.test';
+    await cookies.setCookie({ key: 'session', value: '1', url });
+    expect(await cookies.getCookies()).toEqual({ session: '1' });
+
+    await cookies.deleteCookie({ key: 'session', url });
+
+    expect(await cookies.getCookies()).toEqual({});
   });
 });
