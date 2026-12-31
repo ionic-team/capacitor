@@ -1511,6 +1511,14 @@ All publish with `--provenance`. `npm version` triggers
 `scripts/sync-peer-dependencies.mjs` so the platform packages' `@capacitor/core` peer
 range tracks the new version.
 
+Publishing authenticates with npm [trusted publishing](https://docs.npmjs.com/trusted-publishers)
+(OIDC), not a token. On npmjs.com each package has one trusted publisher per publish
+workflow file (`publish-latest.yml` and the `publish-npm-*.yml` files), 32 in total. npm
+matches only the calling workflow's file name, not the branch, so `8.x` keeps the same
+file names as `main` and shares those configs. Renaming a publish workflow, or adding
+one, breaks publishing from it until each package gets a config for the new name, and a
+new config expires if no publish uses it within 2 days.
+
 ### 10.1 Release branches
 
 Each major line is released from its own branch, and `lerna.json`'s
