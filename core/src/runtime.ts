@@ -165,6 +165,16 @@ export const createCapacitor = (win: WindowCapacitor): CapacitorInstance => {
             // https://github.com/facebook/react/issues/20030
             case '$$typeof':
               return undefined;
+            // https://tc39.es/ecma262/#sec-promiseresolvethenablejob
+            // https://github.com/ionic-team/capacitor/issues/8837
+            // Promise adoption calls `then(resolve, reject)` on any value with a
+            // callable `then`. A method wrapper would receive `resolve` as its
+            // options and never call either callback, so awaiting the plugin
+            // would hang. A plugin is not a Promise, so these must not be callable.
+            case 'then':
+            case 'catch':
+            case 'finally':
+              return undefined;
             case 'toJSON':
               return () => ({});
             case 'addListener':
