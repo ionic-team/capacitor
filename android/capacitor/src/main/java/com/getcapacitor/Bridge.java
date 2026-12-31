@@ -116,6 +116,7 @@ public class Bridge {
     // A reference to the main WebView for the app
     private final WebView webView;
     private volatile boolean webViewDestroyed = false;
+    private boolean hasPausedEver = false;
     private BridgeWebViewClient webViewClient;
     private App app;
 
@@ -1324,6 +1325,9 @@ public class Bridge {
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnResume();
         }
+        if (hasPausedEver) {
+            triggerLifecycleJSEvent("resume");
+        }
     }
 
     /**
@@ -1333,6 +1337,26 @@ public class Bridge {
         for (PluginHandle plugin : plugins.values()) {
             plugin.getInstance().handleOnPause();
         }
+        hasPausedEver = true;
+        triggerLifecycleJSEvent("pause");
+    }
+
+    /**
+     * Send the page a document event for an activity lifecycle change. When the Cordova plugin is
+     * present it sends these events itself, so they are skipped here to not send them twice.
+     */
+    private void triggerLifecycleJSEvent(String eventName) {
+        if (cordova() != null) {
+            return;
+        }
+        // Pages served without the bridge (e.g. server.errorPath) have no window.Capacitor; drop the event rather than throw
+        eval(
+            "if (typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.triggerEvent === 'function') {" +
+                "window.Capacitor.triggerEvent('" +
+                eventName +
+                "', 'document'); }",
+            (s) -> {}
+        );
     }
 
     /**
