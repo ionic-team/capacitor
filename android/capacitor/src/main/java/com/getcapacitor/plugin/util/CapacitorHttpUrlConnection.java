@@ -1,6 +1,5 @@
 package com.getcapacitor.plugin.util;
 
-import android.os.Build;
 import android.os.LocaleList;
 import android.text.TextUtils;
 import com.getcapacitor.Bridge;
@@ -196,7 +195,12 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
 
         if (contentType == null || contentType.isEmpty()) return;
 
-        if (contentType.contains("application/json")) {
+        if (bodyType != null && bodyType.equals("file")) {
+            try (DataOutputStream os = new DataOutputStream(connection.getOutputStream())) {
+                os.write(Base64.getDecoder().decode(body.toString()));
+                os.flush();
+            }
+        } else if (contentType.contains("application/json")) {
             JSArray jsArray = null;
             if (body != null) {
                 dataString = body.toString();
@@ -209,13 +213,6 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
                 dataString = call.getString("data");
             }
             this.writeRequestBody(dataString != null ? dataString : "");
-        } else if (bodyType != null && bodyType.equals("file")) {
-            try (DataOutputStream os = new DataOutputStream(connection.getOutputStream())) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    os.write(Base64.getDecoder().decode(body.toString()));
-                }
-                os.flush();
-            }
         } else if (contentType.contains("application/x-www-form-urlencoded")) {
             try {
                 JSObject obj = body.toJSObject();
@@ -295,13 +292,7 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
                         os.writeBytes("Content-Type: " + fileContentType + lineEnd);
                         os.writeBytes("Content-Transfer-Encoding: binary" + lineEnd);
                         os.writeBytes(lineEnd);
-
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            os.write(Base64.getDecoder().decode(value));
-                        } else {
-                            os.write(android.util.Base64.decode(value, android.util.Base64.DEFAULT));
-                        }
-
+                        os.write(Base64.getDecoder().decode(value));
                         os.writeBytes(lineEnd);
                     }
                 }
@@ -499,9 +490,12 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
     }
 
     public void setSSLSocketFactory(Bridge bridge) {
-        // Attach SSL Certificates if Enterprise Plugin is available
+        // Attach SSL Certificates if an SSL Pinning plugin is available
         try {
-            Class<?> sslPinningImpl = Class.forName("io.ionic.sslpinning.SSLPinning");
+            Class<?> sslPinningImpl = findSSLPinningClass();
+            if (sslPinningImpl == null) {
+                return;
+            }
             Method method = sslPinningImpl.getDeclaredMethod("getSSLSocketFactory", Bridge.class);
             SSLSocketFactory sslSocketFactory = (SSLSocketFactory) method.invoke(
                 sslPinningImpl.getDeclaredConstructor().newInstance(),
@@ -511,5 +505,14 @@ public class CapacitorHttpUrlConnection implements ICapacitorHttpUrlConnection {
                 ((HttpsURLConnection) this.connection).setSSLSocketFactory(sslSocketFactory);
             }
         } catch (Exception ignored) {}
+    }
+
+    private static Class<?> findSSLPinningClass() {
+        for (String className : new String[] { "io.ionic.sslpinning.SSLPinning", "com.getcapacitor.community.sslpinning.SSLPinning" }) {
+            try {
+                return Class.forName(className);
+            } catch (ClassNotFoundException ignored) {}
+        }
+        return null;
     }
 }

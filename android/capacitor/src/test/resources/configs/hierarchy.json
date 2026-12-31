@@ -6,6 +6,9 @@
   "overrideUserAgent": "level 1 override",
   "appendUserAgent": "level 1 append",
   "backgroundColor": "#ffffff",
+  "displayFeatures": {
+    "polyfill": false
+  },
   "android": {
     "overrideUserAgent": "level 2 override",
     "appendUserAgent": "level 2 append",

@@ -109,6 +109,11 @@ public class BridgeWebChromeClient extends WebChromeClient {
             permissionList.add(Manifest.permission.RECORD_AUDIO);
         }
         if (!permissionList.isEmpty()) {
+            // Camera and microphone only for origins the app may load, as on iOS; a third-party iframe is denied.
+            if (!bridge.isTrustedOrigin(request.getOrigin())) {
+                request.deny();
+                return;
+            }
             String[] permissions = permissionList.toArray(new String[0]);
             permissionListener = (isGranted) -> {
                 if (isGranted) {
