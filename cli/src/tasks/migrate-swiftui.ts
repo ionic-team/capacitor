@@ -47,6 +47,9 @@ const CONFIGURATION_FOR_CONNECTING_METHOD = [
   '    }',
 ].join('\n');
 const SUPPORTED_INTERFACE_ORIENTATIONS_SIG = /func application\([^)]*\bsupportedInterfaceOrientationsFor\b/;
+// Matches bare `.ignoresSafeArea()` chained onto `CapacitorView(...)` without crossing comments,
+// leaving explicit arguments (e.g. `.ignoresSafeArea(.all)`) and unrelated views untouched.
+const BARE_CAPACITOR_VIEW_SAFE_AREA = /(^[^\n/]*\bCapacitorView\([^)]*\)\s*)\.ignoresSafeArea\(\s*\)/gm;
 // Kept byte-identical to the shipped templates, like CONFIGURATION_FOR_CONNECTING_METHOD.
 const SUPPORTED_INTERFACE_ORIENTATIONS_METHOD = [
   '    func application(',
@@ -103,6 +106,7 @@ export async function migrateToSwiftUI(config: Config): Promise<void> {
   if (classify(signals) === 'already-migrated') {
     logger.info('SwiftUI migration: project already uses the SwiftUI App-struct layout, skipping.');
     await forwardSupportedInterfaceOrientations(config);
+    await reserveKeyboardSafeArea(config);
     return;
   }
   if (hasAnySignal(signals)) {
@@ -133,6 +137,7 @@ export async function migrateToSwiftUI(config: Config): Promise<void> {
     }
   });
 
+  let appExisted = false;
   await runTask('Writing App.swift, CapacitorView.swift and SceneDelegate.swift.', async () => {
     const files: [string, string][] = [
       ['App.swift', assets.app],
@@ -140,6 +145,9 @@ export async function migrateToSwiftUI(config: Config): Promise<void> {
     ];
     for (const [name, contents] of files) {
       if (!writeAppTargetFile(config, name, contents)) {
+        if (name === 'App.swift') {
+          appExisted = true;
+        }
         logger.warn(`${name} already exists, skipping.`);
       }
     }
@@ -154,6 +162,9 @@ export async function migrateToSwiftUI(config: Config): Promise<void> {
       );
     }
   });
+  if (appExisted) {
+    await reserveKeyboardSafeArea(config);
+  }
 
   const replaceAppDelegate = isStockAppDelegate(readFileSync(appDelegatePath, 'utf-8'));
   await runTask('Converting AppDelegate.swift into a UIApplicationDelegateAdaptor.', async () => {
@@ -591,6 +602,31 @@ async function forwardSupportedInterfaceOrientations(config: Config): Promise<vo
   });
 }
 
+/**
+ * Narrow a bare `.ignoresSafeArea()` on `CapacitorView()` to `.ignoresSafeArea(.container)`
+ * so SwiftUI reserves the `.keyboard` safe-area region while keeping edge-to-edge layout
+ * under the status bar and home indicator.
+ */
+function ensureContainerSafeArea(source: string): string {
+  return source.replace(BARE_CAPACITOR_VIEW_SAFE_AREA, '$1.ignoresSafeArea(.container)');
+}
+
+/**
+ * Projects migrated before the keyboard safe-area fix landed carry a bare `.ignoresSafeArea()`
+ * on `CapacitorView()`, which overrides `@capacitor/keyboard`'s native resize. Update them on
+ * their next migration run while preserving any explicit developer arguments.
+ */
+async function reserveKeyboardSafeArea(config: Config): Promise<void> {
+  const appPath = join(config.ios.nativeTargetDirAbs, 'App.swift');
+  if (!existsSync(appPath)) return;
+  const source = readFileSync(appPath, 'utf-8');
+  const updated = ensureContainerSafeArea(source);
+  if (updated === source) return;
+  await runTask('Updating App.swift to reserve the keyboard safe area.', async () => {
+    writeFileSync(appPath, updated);
+  });
+}
+
 function stripMainAttribute(source: string): string {
   return source.replace(/@(?:main|UIApplicationMain)[ \t]*(?:\r?\n[ \t]*)?(?=class\s+AppDelegate\b)/, '');
 }
@@ -704,6 +740,7 @@ export const __testables = {
   SUPPORTED_INTERFACE_ORIENTATIONS_METHOD,
   classify,
   describeSignals,
+  ensureContainerSafeArea,
   ensureSupportedInterfaceOrientations,
   hasCustomDelegateBody,
   hasCustomWindowSetup,
