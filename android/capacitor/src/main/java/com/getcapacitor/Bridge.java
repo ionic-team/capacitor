@@ -39,6 +39,7 @@ import com.getcapacitor.util.HostMask;
 import com.getcapacitor.util.InternalUtils;
 import com.getcapacitor.util.PermissionHelper;
 import com.getcapacitor.util.WebColor;
+import com.getcapacitor.util.WebViewVersion;
 import java.io.File;
 import java.net.SocketTimeoutException;
 import java.net.URL;
@@ -51,8 +52,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.json.JSONException;
 
 /**
@@ -301,18 +300,16 @@ public class Bridge {
     @SuppressLint("WebViewApiAvailability")
     public boolean isMinimumWebViewInstalled() {
         PackageInfo info = WebView.getCurrentWebViewPackage();
-        Pattern pattern = Pattern.compile("(\\d+)");
-        Matcher matcher = pattern.matcher(info.versionName);
-        if (matcher.find()) {
-            String majorVersionStr = matcher.group(0);
-            int majorVersion = Integer.parseInt(majorVersionStr);
-            if (info.packageName.equals("com.huawei.webview")) {
-                return majorVersion >= config.getMinHuaweiWebViewVersion();
-            }
-            return majorVersion >= config.getMinWebViewVersion();
-        } else {
+        if (info == null) {
             return false;
         }
+        if ("com.huawei.webview".equals(info.packageName)) {
+            // Huawei WebView uses its own version numbering, so the Chromium
+            // version in the user agent is not comparable to its minimum.
+            return WebViewVersion.parseMajorVersion(info.versionName, null) >= config.getMinHuaweiWebViewVersion();
+        }
+        String userAgent = WebSettings.getDefaultUserAgent(getContext());
+        return WebViewVersion.parseMajorVersion(info.versionName, userAgent) >= config.getMinWebViewVersion();
     }
 
     /**
