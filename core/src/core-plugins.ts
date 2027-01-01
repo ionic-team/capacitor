@@ -31,7 +31,16 @@ const encode = (str: string) =>
  * Safely web decode a string value (inspired by js-cookie)
  * @param str The string value to decode
  */
-const decode = (str: string): string => str.replace(/(%[\dA-F]{2})+/gi, decodeURIComponent);
+const decode = (str: string): string => {
+  try {
+    return str.replace(/(%[\dA-F]{2})+/gi, decodeURIComponent);
+  } catch {
+    // A cookie written by a server may contain malformed percent-encoding
+    // (for example "%E0%A4%A"). Return it as-is instead of throwing and
+    // losing every other cookie.
+    return str;
+  }
+};
 
 export interface CapacitorCookiesPlugin {
   getCookies(options?: GetCookieOptions): Promise<HttpCookieMap>;
@@ -93,12 +102,14 @@ export class CapacitorCookiesPluginWeb extends WebPlugin implements CapacitorCoo
     const cookies = document.cookie;
     const cookieMap: HttpCookieMap = {};
     cookies.split(';').forEach((cookie) => {
-      if (cookie.length <= 0) return;
-      // Replace first "=" with CAP_COOKIE to prevent splitting on additional "="
-      let [key, value] = cookie.replace(/=/, 'CAP_COOKIE').split('CAP_COOKIE');
-      key = decode(key).trim();
-      value = decode(value).trim();
-      cookieMap[key] = value;
+      if (cookie.trim().length <= 0) return;
+      // Split on the first "=" only, so values may contain "=" (or any
+      // other string) without being truncated. A cookie without "=" has
+      // an empty value.
+      const separatorIndex = cookie.indexOf('=');
+      const rawKey = separatorIndex >= 0 ? cookie.slice(0, separatorIndex) : cookie;
+      const rawValue = separatorIndex >= 0 ? cookie.slice(separatorIndex + 1) : '';
+      cookieMap[decode(rawKey).trim()] = decode(rawValue).trim();
     });
     return cookieMap;
   }
