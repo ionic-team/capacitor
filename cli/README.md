@@ -34,44 +34,31 @@ For detailed information, consult the [Getting Started guide](https://capacitorj
 
 ## Local Development
 
-If you're contributing to the Capacitor CLI or testing local changes:
+Clone the repository, then install dependencies and build the CLI from the repository root.
 
-1. Clone and setup:
+```bash
+git clone https://github.com/ionic-team/capacitor.git
+cd capacitor
+npm install
+npm run build -w cli
+```
 
-   ```bash
-   git clone https://github.com/ionic-team/capacitor.git
-   cd cli
-   npm install
-   ```
+Run the following npm commands from the repository's `cli/` directory as needed.
 
-2. Build the CLI:
-
-   ```bash
-   npm run build
-   ```
-
-3. Create a local link:
-
-   ```bash
-   npm link
-   ```
-
-4. Development workflow:
-   - Run `npm run watch` to automatically rebuild on changes
-   - Use `capacitor` or `cap` commands to test your changes
-   - Run `npm test` to execute the test suite
+- `npm run watch` rebuilds the CLI as you edit TypeScript files.
+- `npm test` runs the CLI test suite.
+- `npm link` creates global links for `capacitor` and `cap` so you can try the local build from your app's directory.
 
 ## Debugging
 
 ### Using VS Code Launch Configurations
 
-The CLI includes VS Code launch configurations for debugging. To debug a CLI command:
+[Build the CLI](#local-development) first. The launch configuration runs `cli/bin/capacitor` directly, so you can skip `npm link`.
 
-1. Open the project in VS Code
-2. Right now we don't have debugging working in the ts files, so select one of the .js files inside of /dist/\*\*.js
-3. Place a breakpoint
-4. Press F5 or go to Run > Start Debugging
-5. Select a launch config and run filling out the path you want to run the cli in, and the command that you want run.
+1. Open the Capacitor repository root in VS Code to load `.vscode/launch.json`.
+2. Set a breakpoint in a compiled JavaScript file under `cli/dist/`.
+3. In **Run and Debug**, select the configuration that starts with `Debug CLI` and press **F5**.
+4. When prompted, enter a CLI command such as `doctor` and the path to the app where you want to run it.
 
 You can add more configurations by copying and modifying the existing ones in `.vscode/launch.json`.
 
