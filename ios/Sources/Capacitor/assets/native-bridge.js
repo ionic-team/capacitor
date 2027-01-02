@@ -572,8 +572,10 @@ var nativeBridge = (function (exports) {
                                 this._url = createProxyUrl(this._url, win);
                                 return win.CapacitorWebXMLHttpRequest.open.call(this, method, this._url);
                             }
+                            this._headers = {};
                             Object.defineProperties(this, {
                                 readyState: {
+                                    configurable: true,
                                     get: function () {
                                         var _a;
                                         return (_a = this._readyState) !== null && _a !== void 0 ? _a : 0;
