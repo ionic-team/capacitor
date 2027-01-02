@@ -12,12 +12,10 @@ export class WebPlugin implements Plugin {
   protected windowListeners: { [eventName: string]: WindowListenerHandle } = {};
 
   addListener(eventName: string, listenerFunc: ListenerCallback): Promise<PluginListenerHandle> {
-    let firstListener = false;
-
     const listeners = this.listeners[eventName];
+    const firstListener = !listeners || listeners.length === 0;
     if (!listeners) {
       this.listeners[eventName] = [];
-      firstListener = true;
     }
 
     this.listeners[eventName].push(listenerFunc);
@@ -50,7 +48,7 @@ export class WebPlugin implements Plugin {
 
   protected notifyListeners(eventName: string, data: any, retainUntilConsumed?: boolean): void {
     const listeners = this.listeners[eventName];
-    if (!listeners) {
+    if (!listeners || listeners.length === 0) {
       if (retainUntilConsumed) {
         let args = this.retainedEventArguments[eventName];
         if (!args) {
