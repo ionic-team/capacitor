@@ -136,6 +136,27 @@ describe('Web Plugin', () => {
     handle.remove();
   });
 
+  it('Should submit retained events after the last listener is removed', async () => {
+    const firstListener = jest.fn();
+    const firstHandle = await plugin.addListener('testRetained', firstListener);
+    await firstHandle.remove();
+
+    plugin.triggerRetained();
+
+    const lf = jest.fn();
+    const handle = await plugin.addListener('testRetained', lf);
+
+    expect(lf.mock.calls.length).toEqual(2);
+    expect(lf.mock.calls[0][0]).toEqual({
+      value: 'Test Retained Value 1',
+    });
+    expect(lf.mock.calls[1][0]).toEqual({
+      value: 'Test Retained Value 2',
+    });
+
+    await handle.remove();
+  });
+
   it('Should register and remove window listeners', async () => {
     const pluginAddWindowListener = jest.spyOn(MockPlugin.prototype as any, 'addWindowListener');
     plugin.registerFakeWindowListener();
